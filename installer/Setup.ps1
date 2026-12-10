@@ -447,6 +447,14 @@ function Show-Message([string]$text, [bool]$ask) {
 
 $ui.BtnClose.Add_Click({ $window.Close() })
 $ui.BtnMinimize.Add_Click({ $window.WindowState = 'Minimized' })
+$window.FindName('BtnZoom').Add_Click({
+    if ($window.WindowState -eq 'Maximized') { $window.WindowState = 'Normal' } else { $window.WindowState = 'Maximized' }
+})
+# A maximized borderless window reaches slightly past the screen edges; pad it so nothing is cut off.
+$window.Add_StateChanged({
+    if ($window.WindowState -eq 'Maximized') { $window.BorderThickness = New-Object System.Windows.Thickness(7) }
+    else { $window.BorderThickness = New-Object System.Windows.Thickness(0) }
+})
 
 $ui.BtnDetails.Add_Click({
     if ($ui.DetailsCard.Visibility -eq 'Visible') {

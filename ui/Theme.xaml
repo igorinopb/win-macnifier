@@ -61,10 +61,11 @@
     <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
 
-  <!-- Traffic-light window buttons (no glyphs: plain circles, like an inactive macOS window) -->
+  <!-- Traffic-light window buttons. Background sets the color; Content is the glyph (a Path), shown on every
+       button while the mouse is over the group (the StackPanel holding the three buttons). -->
   <Style x:Key="TrafficLight" TargetType="Button">
-    <Setter Property="Width" Value="12"/>
-    <Setter Property="Height" Value="12"/>
+    <Setter Property="Width" Value="14"/>
+    <Setter Property="Height" Value="14"/>
     <Setter Property="Margin" Value="0,0,8,0"/>
     <Setter Property="Cursor" Value="Arrow"/>
     <Setter Property="Focusable" Value="False"/>
@@ -72,18 +73,31 @@
       <Setter.Value>
         <ControlTemplate TargetType="Button">
           <Grid>
-            <Ellipse x:Name="dot" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="0.5"/>
-            <Ellipse x:Name="shade" Fill="#000000" Opacity="0"/>
+            <Ellipse x:Name="dot" Fill="{TemplateBinding Background}"/>
+            <!-- gloss: light at the top, slightly darker at the bottom -->
+            <Ellipse>
+              <Ellipse.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                  <GradientStop Color="#40FFFFFF" Offset="0"/>
+                  <GradientStop Color="#00FFFFFF" Offset="0.55"/>
+                  <GradientStop Color="#1A000000" Offset="1"/>
+                </LinearGradientBrush>
+              </Ellipse.Fill>
+            </Ellipse>
+            <Ellipse Stroke="#40000000" StrokeThickness="0.75"/>
+            <ContentPresenter x:Name="glyph" Visibility="Hidden"/>
+            <Ellipse x:Name="press" Fill="#000000" Opacity="0"/>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="shade" Property="Opacity" Value="0.15"/>
-            </Trigger>
+            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=StackPanel}}" Value="True">
+              <Setter TargetName="glyph" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
             <Trigger Property="IsPressed" Value="True">
-              <Setter TargetName="shade" Property="Opacity" Value="0.3"/>
+              <Setter TargetName="press" Property="Opacity" Value="0.2"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="dot" Property="Fill" Value="#4A4A50"/>
+              <Setter TargetName="glyph" Property="Opacity" Value="0"/>
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

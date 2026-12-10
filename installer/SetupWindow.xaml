@@ -5,11 +5,11 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="win-macnifier setup" Width="760" Height="640"
-        WindowStartupLocation="CenterScreen" ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen" ResizeMode="CanResize" MinWidth="640" MinHeight="520"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <WindowChrome.WindowChrome>
-    <WindowChrome CaptionHeight="44" GlassFrameThickness="-1" ResizeBorderThickness="0"
+    <WindowChrome CaptionHeight="44" GlassFrameThickness="-1" ResizeBorderThickness="6"
                   CornerRadius="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
 
@@ -23,12 +23,22 @@
 
     <!-- Title bar: traffic lights on the left, title centered -->
     <Grid Grid.Row="0">
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" Background="Transparent"
+                  WindowChrome.IsHitTestVisibleInChrome="True">
         <Button x:Name="BtnClose" Style="{DynamicResource TrafficLight}" Background="#FF5F57"
-                WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Close"/>
+                WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Close">
+          <Path Data="M4.6,4.6 L9.4,9.4 M9.4,4.6 L4.6,9.4" Stroke="#8C1A0A" StrokeThickness="1.4"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
         <Button x:Name="BtnMinimize" Style="{DynamicResource TrafficLight}" Background="#FEBC2E"
-                WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Minimize"/>
-        <Button x:Name="BtnZoom" Style="{DynamicResource TrafficLight}" Background="#28C840" IsEnabled="False"/>
+                WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Minimize">
+          <Path Data="M3.8,7 L10.2,7" Stroke="#8A5300" StrokeThickness="1.5"
+                StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+        <Button x:Name="BtnZoom" Style="{DynamicResource TrafficLight}" Background="#28C840"
+                WindowChrome.IsHitTestVisibleInChrome="True" ToolTip="Zoom">
+          <Path Data="M4.2,9.8 L4.2,5.6 L8.4,9.8 Z M9.8,4.2 L5.6,4.2 L9.8,8.4 Z" Fill="#0B6516"/>
+        </Button>
       </StackPanel>
       <TextBlock Text="win-macnifier setup" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Foreground="{DynamicResource TextSecondary}" FontSize="13" FontWeight="SemiBold"/>
