@@ -22,11 +22,27 @@ jobs:
       - name: Check scripts are ASCII (Windows PowerShell 5.1 reads BOM-less files as ANSI)
         shell: powershell
         run: |
-          $bad = Get-ChildItem -Recurse -Include *.ps1, *.cmd, *.xaml | Where-Object { [System.IO.File]::ReadAllBytes($_.FullName) | Where-Object { $_ -gt 127 } | Select-Object -First 1 }
+          $bad = Get-ChildItem -Recurse -Include *.ps1, *.cmd, *.xaml, *.ahk, *.ini | Where-Object { [System.IO.File]::ReadAllBytes($_.FullName) | Where-Object { $_ -gt 127 } | Select-Object -First 1 }
           if ($bad) { $bad | ForEach-Object { Write-Host "Non-ASCII: $($_.Name)" }; exit 1 }
       - name: Run the installer scan (changes nothing)
         shell: powershell
         run: .\installer\Setup.ps1 -ScanOnly
+      - name: Test installer logic (uses temporary files only)
+        shell: powershell
+        run: .\tests\Test-Components.ps1
+      - name: Validate AutoHotkey scripts
+        shell: powershell
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'ahk.zip'
+          Invoke-WebRequest -Uri 'https://www.autohotkey.com/download/ahk-v2.zip' -OutFile $zip
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
+          $exe = Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe'
+          $failed = $false
+          Get-ChildItem -Recurse -Filter *.ahk | ForEach-Object {
+            $p = Start-Process -FilePath $exe -ArgumentList '/ErrorStdOut', '/validate', ('"' + $_.FullName + '"') -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { Write-Host "FAIL $($_.Name) (exit $($p.ExitCode))"; $failed = $true } else { Write-Host "OK $($_.Name)" }
+          }
+          if ($failed) { exit 1 }
       - name: Check XAML files load
         shell: powershell
         run: |

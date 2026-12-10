@@ -30,199 +30,7 @@ trap {
     break
 }
 
-# --------------------------------------------------------------------------------------------
-# State: which components this installer installed (so uninstall never removes pre-existing tools)
-# --------------------------------------------------------------------------------------------
-
-$StateDir  = Join-Path $env:LOCALAPPDATA 'win-macnifier'
-$StateFile = Join-Path $StateDir 'state.json'
-
-function Get-State {
-    if (Test-Path $StateFile) {
-        try {
-            $raw = Get-Content -Path $StateFile -Raw | ConvertFrom-Json
-            return @{ InstalledByUs = @($raw.InstalledByUs | Where-Object { $_ }) }
-        } catch { }
-    }
-    return @{ InstalledByUs = @() }
-}
-
-function Save-State($state) {
-    if (-not (Test-Path $StateDir)) { New-Item -ItemType Directory -Path $StateDir | Out-Null }
-    [pscustomobject]@{ InstalledByUs = @($state.InstalledByUs | Sort-Object -Unique) } |
-        ConvertTo-Json | Set-Content -Path $StateFile -Encoding UTF8
-}
-
-# --------------------------------------------------------------------------------------------
-# Components
-# --------------------------------------------------------------------------------------------
-
-$Components = @(
-    [pscustomobject]@{
-        Id          = 'powertoys'
-        Name        = 'PowerToys'
-        Provider    = 'Microsoft (MIT)'
-        WingetId    = 'Microsoft.PowerToys'
-        NamePattern = '^PowerToys'
-        MinMajor    = 0
-        Optional    = $false
-        Description = 'Spotlight-like search (Command Palette), Quick Look (Peek), window zones (FancyZones).'
-    },
-    [pscustomobject]@{
-        Id          = 'autohotkey'
-        Name        = 'AutoHotkey v2'
-        Provider    = 'AutoHotkey (GPL-2.0)'
-        WingetId    = 'AutoHotkey.AutoHotkey'
-        NamePattern = '^AutoHotkey'
-        MinMajor    = 2
-        Optional    = $false
-        Description = 'Runs the win-macnifier shortcuts (Win key as Cmd) and control panel.'
-    },
-    [pscustomobject]@{
-        Id          = 'windhawk'
-        Name        = 'Windhawk'
-        Provider    = 'Ramen Software (GPL-3.0)'
-        WingetId    = 'RamenSoftware.Windhawk'
-        NamePattern = '^Windhawk'
-        MinMajor    = 0
-        Optional    = $true
-        Description = 'Optional. Mods such as window buttons on the left.'
-    }
-)
-
-# --------------------------------------------------------------------------------------------
-# Scan
-# --------------------------------------------------------------------------------------------
-
-function Get-InstalledPrograms {
-    $roots = @(
-        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
-        'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
-    )
-    foreach ($root in $roots) {
-        Get-ItemProperty -Path $root -ErrorAction SilentlyContinue |
-            Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName } |
-            ForEach-Object {
-                $version = ''
-                if ($_.PSObject.Properties['DisplayVersion'] -and $_.DisplayVersion) { $version = [string]$_.DisplayVersion }
-                [pscustomobject]@{ Name = [string]$_.DisplayName; Version = $version }
-            }
-    }
-}
-
-function Get-MajorVersion([string]$version) {
-    if ($version -match '^\s*(\d+)') { return [int]$Matches[1] }
-    return -1
-}
-
-# Returns one row per component: Installed, Status text, and whether it starts checked.
-function Get-ComponentStatus {
-    $programs = @(Get-InstalledPrograms)
-    $state = Get-State
-    foreach ($c in $Components) {
-        $matching = @($programs | Where-Object { $_.Name -match $c.NamePattern })
-        $best = $null
-        foreach ($p in $matching) {
-            if (-not $best -or (Get-MajorVersion $p.Version) -gt (Get-MajorVersion $best.Version)) { $best = $p }
-        }
-        $installed = $false
-        $status = 'Not installed'
-        if ($best) {
-            $major = Get-MajorVersion $best.Version
-            if ($c.MinMajor -gt 0 -and $major -ge 0 -and $major -lt $c.MinMajor) {
-                $status = "Found version $($best.Version); version $($c.MinMajor) or newer is needed"
-            } else {
-                $installed = $true
-                $status = 'Already installed'
-                if ($best.Version) { $status += ", version $($best.Version)" }
-            }
-        }
-        if ($installed -and ($state.InstalledByUs -contains $c.Id)) { $status += ' (installed by win-macnifier)' }
-        [pscustomobject]@{
-            Component    = $c
-            Installed    = $installed
-            Status       = $status
-            CheckDefault = (-not $installed) -and (-not $c.Optional)
-        }
-    }
-}
-
-# Returns a list of possible conflicts as readable strings. Reads only; changes nothing.
-function Get-Conflicts {
-    $conflicts = New-Object System.Collections.Generic.List[string]
-
-    # 1. PowerToys Keyboard Manager remaps that use the Win key (virtual key 91 or 92).
-    $kbm = Join-Path $env:LOCALAPPDATA 'Microsoft\PowerToys\Keyboard Manager\default.json'
-    if (Test-Path $kbm) {
-        try {
-            $json = Get-Content -Path $kbm -Raw | ConvertFrom-Json
-            $winShortcuts = 0
-            $loneWin = 0
-            if ($json.PSObject.Properties['remapShortcuts'] -and $json.remapShortcuts.PSObject.Properties['global']) {
-                foreach ($r in @($json.remapShortcuts.global)) {
-                    $keys = ([string]$r.originalKeys).Split(';')
-                    if ($keys -contains '91' -or $keys -contains '92') { $winShortcuts++ }
-                }
-            }
-            if ($json.PSObject.Properties['remapKeys'] -and $json.remapKeys.PSObject.Properties['inProcess']) {
-                foreach ($r in @($json.remapKeys.inProcess)) {
-                    $keys = ([string]$r.originalKeys).Split(';')
-                    if ($keys -contains '91' -or $keys -contains '92') { $loneWin++ }
-                }
-            }
-            if ($winShortcuts -gt 0) {
-                $conflicts.Add("PowerToys Keyboard Manager has $winShortcuts shortcut remap(s) using the Win key. They may overlap the win-macnifier shortcuts.")
-            }
-            if ($loneWin -gt 0) {
-                $conflicts.Add("PowerToys Keyboard Manager remaps the Win key itself ($loneWin remap). This changes how every Win shortcut behaves.")
-            }
-        } catch {
-            $conflicts.Add('PowerToys Keyboard Manager settings exist but could not be read.')
-        }
-    }
-
-    # 2. AutoHotkey scripts that start with Windows.
-    $startupDirs = @([Environment]::GetFolderPath('Startup'), [Environment]::GetFolderPath('CommonStartup'))
-    $shell = $null
-    try { $shell = New-Object -ComObject WScript.Shell } catch { }
-    foreach ($dir in $startupDirs) {
-        if (-not $dir -or -not (Test-Path $dir)) { continue }
-        foreach ($f in Get-ChildItem -Path $dir -File -ErrorAction SilentlyContinue) {
-            $isAhk = $f.Extension -ieq '.ahk'
-            if (-not $isAhk -and $f.Extension -ieq '.lnk' -and $shell) {
-                try {
-                    $lnk = $shell.CreateShortcut($f.FullName)
-                    $isAhk = ($lnk.TargetPath -like '*.ahk') -or ($lnk.Arguments -like '*.ahk*')
-                } catch { }
-            }
-            if ($isAhk) { $conflicts.Add("AutoHotkey script starts with Windows: $($f.Name). Its hotkeys may overlap.") }
-        }
-    }
-
-    # 3. Running programs that hook the keyboard or the clipboard.
-    $watch = @{
-        'AutoHotkey'      = 'An AutoHotkey script is running.'
-        'Ditto'           = 'Ditto (clipboard manager) is running.'
-        'CopyQ'           = 'CopyQ (clipboard manager) is running.'
-        'ClipboardFusion' = 'ClipboardFusion (clipboard manager) is running.'
-        'ClipAngel'       = 'Clip Angel (clipboard manager) is running.'
-    }
-    $running = @(Get-Process -ErrorAction SilentlyContinue | Select-Object -ExpandProperty ProcessName -Unique)
-    foreach ($key in $watch.Keys) {
-        if (@($running | Where-Object { $_ -like "$key*" }).Count -gt 0) { $conflicts.Add($watch[$key]) }
-    }
-
-    # 4. A system-wide scancode map (SharpKeys, KeyTweak and similar tools write it).
-    try {
-        $layout = Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layout' -ErrorAction Stop
-        if ($layout.PSObject.Properties['Scancode Map']) {
-            $conflicts.Add('A system-wide key remap (Scancode Map, e.g. from SharpKeys) is active.')
-        }
-    } catch { }
-
-    return ,$conflicts
-}
+. (Join-Path $PSScriptRoot 'Components.ps1')
 
 function Test-Winget {
     return [bool](Get-Command winget.exe -ErrorAction SilentlyContinue)
@@ -238,13 +46,18 @@ if ($ScanOnly) {
     Write-Host 'Components'
     foreach ($row in Get-ComponentStatus) {
         $mark = if ($row.CheckDefault) { '[x]' } else { '[ ]' }
-        Write-Host ("  {0} {1,-15} {2}" -f $mark, $row.Component.Name, $row.Status)
+        Write-Host ("  {0} {1,-20} {2}" -f $mark, $row.Component.Name, $row.Status)
     }
     Write-Host ''
     Write-Host 'Possible conflicts'
     $conflictList = Get-Conflicts
     if ($conflictList.Count -eq 0) { Write-Host '  None found.' }
-    foreach ($c in $conflictList) { Write-Host "  - $c" }
+    foreach ($c in $conflictList) {
+        Write-Host "  - $($c.Text)"
+        if ($c.FixLabel) { Write-Host "      fix offered: $($c.FixLabel)" }
+    }
+    Write-Host ''
+    Write-Host ("Shortcut list: {0} shortcuts" -f (Read-Ini (Join-Path $RepoRoot 'shortcuts\shortcuts.ini')).Count)
     return
 }
 
@@ -356,9 +169,12 @@ function Set-Status([string]$text) {
 
 function Set-Busy([bool]$busy) {
     foreach ($b in @($ui.BtnScan, $ui.BtnRemove, $ui.BtnInstall, $ui.BtnClose)) { $b.IsEnabled = -not $busy }
-    foreach ($cb in $CheckBoxes.Values) { $cb.IsEnabled = (-not $busy) -and ($cb.Tag.Installed -eq $false) }
+    foreach ($cb in $CheckBoxes.Values) { $cb.IsEnabled = (-not $busy) -and $cb.Tag.Selectable }
+    foreach ($cb in $FixBoxes) { $cb.IsEnabled = -not $busy }
     if ($busy) { $window.Cursor = [System.Windows.Input.Cursors]::Wait } else { $window.Cursor = $null }
 }
+
+$FixBoxes = New-Object System.Collections.Generic.List[object]
 
 function Update-Scan {
     $ui.ComponentRows.Children.Clear()
@@ -372,7 +188,7 @@ function Update-Scan {
         $cb = New-Object System.Windows.Controls.CheckBox
         $cb.Style = $theme['MacCheckBox']
         $cb.IsChecked = $row.CheckDefault
-        $cb.IsEnabled = -not $row.Installed
+        $cb.IsEnabled = $row.Selectable
         $cb.Tag = $row
         $CheckBoxes[$c.Id] = $cb
 
@@ -387,32 +203,45 @@ function Update-Scan {
         $by.Foreground = $theme['TextTertiary']
         [void]$body.Children.Add($by)
 
-        if ($row.Installed) {
-            $pill = New-Pill ($row.Status -replace '^Already installed, version ', 'Installed ' -replace '^Already installed', 'Installed') '#30D158' '#2630D158'
-        } elseif ($row.Status -like 'Found version*') {
-            $pill = New-Pill 'Update needed' '#FF9F0A' '#26FF9F0A'
-            $pill.ToolTip = $row.Status
-        } else {
-            $pill = New-Pill 'Not installed' '#A1A1AA' '#1FFFFFFF'
+        switch ($row.Pill) {
+            'Installed' { $pill = New-Pill $row.Status '#30D158' '#2630D158' }
+            'Update'    { $pill = New-Pill 'Update available' '#0A84FF' '#260A84FF' }
+            'Old'       { $pill = New-Pill 'Update needed' '#FF9F0A' '#26FF9F0A'; $pill.ToolTip = $row.Status }
+            default     { $pill = New-Pill 'Not installed' '#A1A1AA' '#1FFFFFFF' }
         }
         [void]$ui.ComponentRows.Children.Add((New-Row $cb $body $pill))
     }
 
     $ui.ConflictRows.Children.Clear()
+    $FixBoxes.Clear()
     $conflictList = Get-Conflicts
     if ($conflictList.Count -eq 0) {
         [void]$ui.ConflictRows.Children.Add((New-Row (New-TickBadge) (New-Text 'No conflicts found.' 'Body') $null))
     }
     $first = $true
-    foreach ($text in $conflictList) {
+    foreach ($conflict in $conflictList) {
         if (-not $first) { [void]$ui.ConflictRows.Children.Add((New-RowSeparator)) }
         $first = $false
-        [void]$ui.ConflictRows.Children.Add((New-Row (New-WarningBadge) (New-Text $text 'Body') $null))
+        $body = New-Object System.Windows.Controls.StackPanel
+        [void]$body.Children.Add((New-Text $conflict.Text 'Body'))
+        $fix = $null
+        if ($conflict.FixLabel) {
+            $hint = New-Text $conflict.FixLabel 'Caption'
+            $hint.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0)
+            [void]$body.Children.Add($hint)
+            $fix = New-Object System.Windows.Controls.CheckBox
+            $fix.Style = $theme['MacCheckBox']
+            $fix.IsChecked = $true
+            $fix.Tag = $conflict
+            $fix.ToolTip = $conflict.FixLabel
+            $FixBoxes.Add($fix)
+        }
+        [void]$ui.ConflictRows.Children.Add((New-Row (New-WarningBadge) $body $fix))
     }
 
     $checked = @($CheckBoxes.Values | Where-Object { $_.IsChecked }).Count
-    Set-Status ("{0} to install, {1} possible conflict(s)." -f $checked, $conflictList.Count)
-    Write-Log "Scan finished: $($CheckBoxes.Count) components, $($conflictList.Count) possible conflict(s)."
+    Set-Status ("{0} to install, {1} note(s) before installing." -f $checked, $conflictList.Count)
+    Write-Log "Scan finished: $($CheckBoxes.Count) components, $($conflictList.Count) note(s)."
 }
 
 # Lines made only of winget's progress spinner or progress bar characters are not logged.
@@ -478,17 +307,33 @@ $ui.BtnScan.Add_Click({
     try { Update-Scan } finally { Set-Busy $false }
 })
 
+$LogAction = { param($line) Write-Log $line }
+
 $ui.BtnInstall.Add_Click({
     $rows = @($CheckBoxes.Values | Where-Object { $_.IsChecked -and $_.IsEnabled } | ForEach-Object { $_.Tag })
-    if ($rows.Count -eq 0) { Set-Status 'Nothing to install. Check a component first.'; return }
-    if (-not (Test-Winget)) {
+    $fixes = @($FixBoxes | Where-Object { $_.IsChecked } | ForEach-Object { $_.Tag })
+    if ($rows.Count -eq 0 -and $fixes.Count -eq 0) { Set-Status 'Nothing to do. Check a component first.'; return }
+
+    # Add required components that are neither installed nor checked (e.g. AutoHotkey for the shortcuts).
+    foreach ($row in @($rows)) {
+        if ($row.Component.Requires) {
+            $req = $CheckBoxes[$row.Component.Requires].Tag
+            if (-not $req.Installed -and @($rows | Where-Object { $_.Component.Id -eq $req.Component.Id }).Count -eq 0) {
+                $rows = @($req) + $rows
+                Write-Log "$($row.Component.Name) needs $($req.Component.Name), so it is installed too."
+            }
+        }
+    }
+    $wingetRows = @($rows | Where-Object { $_.Component.Kind -eq 'winget' })
+    $localRows = @($rows | Where-Object { $_.Component.Kind -eq 'local' })
+    if ($wingetRows.Count -gt 0 -and -not (Test-Winget)) {
         [void](Show-Message 'winget was not found. Install "App Installer" from the Microsoft Store, then click Scan Again.' $false)
         return
     }
     Set-Busy $true
     try {
         $state = Get-State
-        foreach ($row in $rows) {
+        foreach ($row in $wingetRows) {
             $c = $row.Component
             Set-Status "Installing $($c.Name)..."
             Write-Log "Installing $($c.Name) with winget ($($c.WingetId))..."
@@ -503,37 +348,85 @@ $ui.BtnInstall.Add_Click({
                 $ui.DetailsCard.Visibility = 'Visible'; $ui.BtnDetails.Content = 'Hide'
             }
         }
+        foreach ($fix in $fixes) {
+            Set-Status 'Turning off conflicting shortcuts...'
+            try {
+                switch ($fix.FixId) {
+                    'powertoys-remaps' { Disable-PowerToysRemaps $LogAction }
+                    'startup-ahk'      { Disable-StartupAhk $fix.Data $LogAction }
+                }
+            } catch { Write-Log "Could not apply a fix: $($_.Exception.Message)" }
+        }
+        foreach ($row in $localRows) {
+            $c = $row.Component
+            Set-Status "Installing $($c.Name)..."
+            try {
+                if ($c.Requires -and -not (Get-OneStatus $c.Requires).Installed) {
+                    Write-Log "$($c.Name): skipped, $((Get-Component $c.Requires).Name) is not installed."
+                    continue
+                }
+                switch ($c.Id) { 'shortcuts' { Install-Shortcuts $LogAction } }
+                $state.InstalledByUs = @($state.InstalledByUs) + $c.Id
+                Save-State $state
+            } catch {
+                Write-Log "$($c.Name): installation failed: $($_.Exception.Message)"
+                $ui.DetailsCard.Visibility = 'Visible'; $ui.BtnDetails.Content = 'Hide'
+            }
+        }
         Update-Scan
+        Set-Status 'Done.'
     } finally { Set-Busy $false }
 })
 
 # Removes every component that this installer installed itself; tools that were already on the PC stay.
+# Also offers to restore what the fixes turned off.
 $ui.BtnRemove.Add_Click({
     $state = Get-State
     $removable = @($Components | Where-Object { $state.InstalledByUs -contains $_.Id })
-    if ($removable.Count -eq 0) {
+    $hasBackups = Test-HasBackups
+    if ($removable.Count -eq 0 -and -not $hasBackups) {
         [void](Show-Message 'win-macnifier has not installed anything on this PC, so there is nothing to remove. Tools that were here before are never removed.' $false)
         return
     }
-    $names = ($removable | ForEach-Object { $_.Name }) -join ', '
-    $answer = Show-Message "Remove what win-macnifier installed ($names)? Tools that were already on this PC are not touched." $true
-    if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
+    $restore = $false
+    if ($removable.Count -gt 0) {
+        $names = ($removable | ForEach-Object { $_.Name }) -join ', '
+        $answer = Show-Message "Remove what win-macnifier installed ($names)? Tools that were already on this PC are not touched." $true
+        if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { $removable = @() }
+    }
+    if ($hasBackups) {
+        $answer = Show-Message 'Restore the PowerToys remaps and startup scripts that win-macnifier turned off?' $true
+        $restore = ($answer -eq [System.Windows.MessageBoxResult]::Yes)
+    }
+    if ($removable.Count -eq 0 -and -not $restore) { return }
     Set-Busy $true
     try {
-        foreach ($c in $removable) {
+        # Local components first: they depend on the winget ones.
+        foreach ($c in @($removable | Sort-Object { if ($_.Kind -eq 'local') { 0 } else { 1 } })) {
             Set-Status "Removing $($c.Name)..."
             Write-Log "Removing $($c.Name)..."
-            $code = Invoke-Winget @('uninstall', '--id', $c.WingetId, '--exact', '--silent',
-                '--accept-source-agreements', '--disable-interactivity')
-            if (-not (Get-OneStatus $c.Id).Installed) {
-                Write-Log "$($c.Name): removed."
-                $state.InstalledByUs = @($state.InstalledByUs | Where-Object { $_ -ne $c.Id })
-                Save-State $state
-            } else {
-                Write-Log "$($c.Name): removal did not finish (winget exit code $code)."
-            }
+            try {
+                if ($c.Kind -eq 'local') {
+                    switch ($c.Id) { 'shortcuts' { Uninstall-Shortcuts $LogAction } }
+                    $done = $true
+                } else {
+                    $code = Invoke-Winget @('uninstall', '--id', $c.WingetId, '--exact', '--silent',
+                        '--accept-source-agreements', '--disable-interactivity')
+                    $done = -not (Get-OneStatus $c.Id).Installed
+                    if (-not $done) { Write-Log "$($c.Name): removal did not finish (winget exit code $code)." }
+                }
+                if ($done) {
+                    Write-Log "$($c.Name): removed."
+                    $state.InstalledByUs = @($state.InstalledByUs | Where-Object { $_ -ne $c.Id })
+                    Save-State $state
+                }
+            } catch { Write-Log "$($c.Name): removal failed: $($_.Exception.Message)" }
+        }
+        if ($restore) {
+            try { Restore-Backups $LogAction } catch { Write-Log "Restore failed: $($_.Exception.Message)" }
         }
         Update-Scan
+        Set-Status 'Done.'
     } finally { Set-Busy $false }
 })
 
