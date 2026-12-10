@@ -61,3 +61,5 @@ open-source tools and original code. Functional changes only; no heavy theming.
 Roadmap in `README.md`. Step 3: control panel (WPF like the installer, not AutoHotkey: AHK cannot draw the
 macOS look). The shortcuts script already reloads when the user file changes, so the panel only edits that file.
 Step 4's own screenshot tool can listen on Alt+Shift+S, so `screenshot-app` could then be on by default.
+Every app window of step 4 needs its own icon: set the .exe icon and the icon of each window and dialog
+(not only the tray icon), or open windows show a generic icon on the taskbar.
