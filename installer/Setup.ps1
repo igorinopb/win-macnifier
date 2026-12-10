@@ -289,39 +289,30 @@ function New-Pill([string]$text, [string]$fg, [string]$bg) {
     return $pill
 }
 
-# A small orange round badge with an exclamation mark, drawn as shapes (text glyphs get clipped by font metrics).
-function New-WarningBadge {
-    $badge = New-Object System.Windows.Controls.Border
+# A small round badge: a filled circle with a mark drawn on top. An Ellipse is used instead of a rounded
+# Border because a Border with CornerRadius = half its size gets flattened edges at some display scales.
+function New-RoundBadge([string]$fill, [string]$markData, [string]$markColor, [double]$markThickness) {
+    $badge = New-Object System.Windows.Controls.Grid
     $badge.Width = 18; $badge.Height = 18
-    $badge.CornerRadius = New-Object System.Windows.CornerRadius(9)
-    $badge.Background = New-Brush '#FF9F0A'
     $badge.VerticalAlignment = 'Top'
     $badge.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
+    $badge.SnapsToDevicePixels = $false
+    $badge.UseLayoutRounding = $false
+    $dot = New-Object System.Windows.Shapes.Ellipse
+    $dot.Width = 18; $dot.Height = 18
+    $dot.Fill = New-Brush $fill
+    [void]$badge.Children.Add($dot)
     $mark = New-Object System.Windows.Shapes.Path
-    $mark.Data = [System.Windows.Media.Geometry]::Parse('M9,4.6 L9,10 M9,13.3 L9,13.4')
-    $mark.Stroke = New-Brush '#1C1C1F'
-    $mark.StrokeThickness = 2.2
-    $mark.StrokeStartLineCap = 'Round'; $mark.StrokeEndLineCap = 'Round'
-    $badge.Child = $mark
+    $mark.Data = [System.Windows.Media.Geometry]::Parse($markData)
+    $mark.Stroke = New-Brush $markColor
+    $mark.StrokeThickness = $markThickness
+    $mark.StrokeStartLineCap = 'Round'; $mark.StrokeEndLineCap = 'Round'; $mark.StrokeLineJoin = 'Round'
+    [void]$badge.Children.Add($mark)
     return $badge
 }
 
-# A small green round badge with a white tick.
-function New-TickBadge {
-    $badge = New-Object System.Windows.Controls.Border
-    $badge.Width = 18; $badge.Height = 18
-    $badge.CornerRadius = New-Object System.Windows.CornerRadius(9)
-    $badge.Background = New-Brush '#30D158'
-    $badge.VerticalAlignment = 'Top'
-    $badge.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
-    $tick = New-Object System.Windows.Shapes.Path
-    $tick.Data = [System.Windows.Media.Geometry]::Parse('M4.5,9.5 L7.5,12.5 L13.5,6')
-    $tick.Stroke = [System.Windows.Media.Brushes]::White
-    $tick.StrokeThickness = 1.8
-    $tick.StrokeStartLineCap = 'Round'; $tick.StrokeEndLineCap = 'Round'; $tick.StrokeLineJoin = 'Round'
-    $badge.Child = $tick
-    return $badge
-}
+function New-WarningBadge { return (New-RoundBadge '#FF9F0A' 'M9,4.6 L9,10 M9,13.3 L9,13.4' '#1C1C1F' 2.2) }
+function New-TickBadge { return (New-RoundBadge '#30D158' 'M4.5,9.5 L7.5,12.5 L13.5,6' '#FFFFFF' 1.8) }
 
 function New-Row([System.Windows.UIElement]$lead, [System.Windows.UIElement]$body, [System.Windows.UIElement]$trail) {
     $grid = New-Object System.Windows.Controls.Grid
