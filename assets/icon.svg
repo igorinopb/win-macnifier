@@ -17,7 +17,15 @@
       <rect width="512" height="512" fill="#FFFFFF"/>
       <circle cx="398" cy="318" r="52" fill="#000000"/>
     </mask>
+    <!-- Dark outline around the whole silhouette so the icon stays visible on light backgrounds -->
+    <filter id="outline" x="-10%" y="-10%" width="120%" height="120%">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="9" result="thick"/>
+      <feFlood flood-color="#1C1C1E" result="ink"/>
+      <feComposite in="ink" in2="thick" operator="in" result="edge"/>
+      <feMerge><feMergeNode in="edge"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
+  <g filter="url(#outline)" transform="translate(256 268) scale(0.94) translate(-256 -268)">
   <path d="M258,132 C262,112 266,98 276,82" fill="none" stroke="#7C7C84" stroke-width="12" stroke-linecap="round"/>
   <path d="M272,104 C290,62 338,46 372,54 C362,92 318,122 272,104 Z" fill="url(#leaf)" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="3"/>
   <path d="M256,128 C220,128 204,158 202,194 C200,228 186,248 166,272 C134,310 124,356 140,400
@@ -27,4 +35,5 @@
   <path d="M256,128 C220,128 204,158 202,194 C200,228 186,248 166,272 C134,310 124,356 140,400
            C160,454 210,484 256,484 C302,484 352,454 372,400 C388,356 378,310 346,272
            C326,248 312,228 310,194 C308,158 292,128 256,128 Z" fill="url(#shine)" mask="url(#bite)"/>
+  </g>
 </svg>
