@@ -19,8 +19,9 @@ open-source tools and original code. Functional changes only; no heavy theming.
   `ui/Glass.ps1` (acrylic backdrop on Windows 11 22H2+, solid dark fallback, traffic-light buttons on the left,
   glass cards, macOS-style checkboxes). True Liquid Glass is macOS-only; this approximates it. Keep shapes
   simple: no glyphs inside glass buttons.
-- 2026-12-10 App icon: an original pear drawing (`assets/icon.svg`, rendered to `icon.ico` / `icon-256.png`).
-  No bite and no third-party art: Apple has challenged pear logos before (Prepear, 2020).
+- 2026-12-10 App icon: an original pear drawing with a bite (`assets/icon.svg`, rendered to `icon.ico` /
+  `icon-256.png`), drawn from scratch, no third-party art. The owner chose the bite knowing the trademark risk
+  (Apple challenged a pear logo in 2020, Prepear); revisit if the project is ever challenged.
 - 2026-12-09 No personal data anywhere in the repo (see `CLAUDE.md`).
 - 2026-12-10 Cmd-style shortcuts live in one AutoHotkey v2 script (not PowerToys Keyboard Manager): one source
   of truth, no remap loops, per-shortcut switches in the control panel. PowerToys stays for its other modules.
