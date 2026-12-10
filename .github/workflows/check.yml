@@ -32,9 +32,12 @@ jobs:
         run: .\tests\Test-Components.ps1
       - name: Validate AutoHotkey scripts
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'ahk.zip'
-          Invoke-WebRequest -Uri 'https://www.autohotkey.com/download/ahk-v2.zip' -OutFile $zip
+          # The official AutoHotkey release zip from GitHub (autohotkey.com blocks CI downloads).
+          gh release download --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2*.zip' --dir $env:RUNNER_TEMP
+          $zip = @(Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*.zip')[0].FullName
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
           $exe = Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe'
           $failed = $false
