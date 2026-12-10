@@ -21,6 +21,15 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+# Install.cmd hides the console, so show unexpected errors in a message box instead of losing them.
+trap {
+    if (-not $ScanOnly -and -not $Screenshot) {
+        Add-Type -AssemblyName PresentationFramework
+        [void][System.Windows.MessageBox]::Show("win-macnifier setup stopped because of an error:`n`n$($_.Exception.Message)`n`nLine $($_.InvocationInfo.ScriptLineNumber)", 'win-macnifier setup')
+    }
+    break
+}
+
 # --------------------------------------------------------------------------------------------
 # State: which components this installer installed (so uninstall never removes pre-existing tools)
 # --------------------------------------------------------------------------------------------
