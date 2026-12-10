@@ -79,16 +79,25 @@ jobs:
             [void][System.Windows.Markup.XamlReader]::Parse([System.IO.File]::ReadAllText($_.FullName))
             Write-Host "OK $($_.Name)"
           }
-      - name: Screenshot the installer window (changes nothing)
+      - name: Screenshot the installer window and its dialogs (changes nothing)
         shell: powershell
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'installer.png'
           powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\installer\Setup.ps1 -Screenshot $out
-          if (-not (Test-Path $out)) { Write-Host 'No screenshot was written'; exit 1 }
-      - name: Upload screenshot
+          foreach ($name in 'installer.png', 'installer-dialog.png', 'installer-notice.png') {
+            $file = Join-Path $env:RUNNER_TEMP $name
+            if (-not (Test-Path $file)) { Write-Host "No screenshot was written: $name"; exit 1 }
+            # Also printed as base64, so the pictures can be read from the log without the artifact.
+            Write-Host "::group::$name (base64)"
+            Write-Host "BEGIN $name"
+            Write-Host ([Convert]::ToBase64String([System.IO.File]::ReadAllBytes($file), 'InsertLineBreaks'))
+            Write-Host "END $name"
+            Write-Host '::endgroup::'
+          }
+      - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: installer-screenshot
-          path: ${{ runner.temp }}/installer.png
+          path: ${{ runner.temp }}/installer*.png
           if-no-files-found: ignore

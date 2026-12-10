@@ -57,7 +57,7 @@ $Components = @(
     [pscustomobject]@{
         Id = 'autohotkey'; Kind = 'winget'; Name = 'AutoHotkey v2'; Provider = 'AutoHotkey (GPL-2.0)'
         WingetId = 'AutoHotkey.AutoHotkey'; NamePattern = '^AutoHotkey'; MinMajor = 2; Optional = $false; Requires = ''; Scope = 'machine'
-        Description = 'Runs the win-macnifier shortcuts. Installed for all users, so they also work in administrator windows.'
+        Description = 'Runs the win-macnifier shortcuts.'
     },
     [pscustomobject]@{
         Id = 'shortcuts'; Kind = 'local'; Name = 'Mac-style shortcuts'; Provider = 'win-macnifier (MIT)'
@@ -150,7 +150,12 @@ function Get-ComponentStatus {
             if (Test-Path $ShortcutsScript) {
                 $installed = $true
                 $outdated = Test-ShortcutsOutdated
-                if ($outdated) { $status = 'Update available'; $pill = 'Update' } else { $status = 'Installed'; $pill = 'Installed' }
+                if ($outdated) { $status = 'Update available'; $pill = 'Update' }
+                elseif (-not (Get-ShortcutsProcess)) {
+                    # Installed but not running: selectable, so Install starts them again.
+                    $status = 'Installed, not running'; $pill = 'Stopped'; $outdated = $true
+                }
+                else { $status = 'Installed'; $pill = 'Installed' }
             }
         }
         $selectable = (-not $installed) -or $outdated
@@ -537,7 +542,7 @@ function Get-Conflicts {
     $ahk = Find-AutoHotkeyExe
     if ($ahk -and -not $ahk.UiAccess) {
         $conflicts.Add((New-Conflict 'AutoHotkey is installed without UI Access, so the shortcuts will not work while an administrator window (Task Manager, Windhawk...) is in front.' `
-            'Install AutoHotkey for all users, which adds UI Access (Windows asks for permission)' 'ahk-machine'))
+            'Move AutoHotkey to an installation for all users, which has UI Access (Windows asks for permission)' 'ahk-machine'))
     }
 
     # 5. Clipboard managers.
@@ -707,19 +712,47 @@ function Disable-StartupAhk($entry, $log) {
     & $log "Stopped and moved out of Startup: $(Split-Path $entry.Entry -Leaf). Backup in $dir."
 }
 
+# AutoHotkey installations from the Windows list of installed programs: folder and whether it is for all users
+# (HKLM) or only for the current user (HKCU).
+function Get-AutoHotkeyInstalls {
+    $found = @()
+    foreach ($root in @(
+        @{ Path = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; AllUsers = $true },
+        @{ Path = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; AllUsers = $true },
+        @{ Path = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; AllUsers = $false })) {
+        foreach ($p in @(Get-ItemProperty -Path $root.Path -ErrorAction SilentlyContinue)) {
+            if (-not ($p.PSObject.Properties['DisplayName'] -and [string]$p.DisplayName -like 'AutoHotkey*')) { continue }
+            $location = ''; $quiet = ''
+            if ($p.PSObject.Properties['InstallLocation']) { $location = [string]$p.InstallLocation }
+            if ($p.PSObject.Properties['QuietUninstallString']) { $quiet = [string]$p.QuietUninstallString }
+            $found += [pscustomobject]@{ Name = [string]$p.DisplayName; Location = $location.Trim('"'); AllUsers = $root.AllUsers; QuietUninstall = $quiet }
+        }
+    }
+    return $found
+}
+
 # The AutoHotkey v2 program to run the shortcuts with. The UI Access build (only present when AutoHotkey is
 # installed for all users, in Program Files) lets the shortcuts work in administrator windows too.
 function Find-AutoHotkeyExe {
-    $machine = Join-Path $env:ProgramFiles 'AutoHotkey\v2'
-    $candidates = @(
-        @{ Path = (Join-Path $machine 'AutoHotkey64_UIA.exe'); UiAccess = $true },
-        @{ Path = (Join-Path $machine 'AutoHotkey64.exe'); UiAccess = $false },
-        @{ Path = (Join-Path $env:LOCALAPPDATA 'Programs\AutoHotkey\v2\AutoHotkey64.exe'); UiAccess = $false }
-    )
+    $machineDirs = @(Join-Path $env:ProgramFiles 'AutoHotkey')
+    $userDirs = @(Join-Path $env:LOCALAPPDATA 'Programs\AutoHotkey')
+    foreach ($i in Get-AutoHotkeyInstalls) {
+        if (-not $i.Location) { continue }
+        if ($i.AllUsers) { $machineDirs += $i.Location } else { $userDirs += $i.Location }
+    }
+    $candidates = @()
+    foreach ($d in $machineDirs) { $candidates += @{ Path = (Join-Path $d 'v2\AutoHotkey64_UIA.exe'); UiAccess = $true } }
+    foreach ($d in @($machineDirs) + @($userDirs)) { $candidates += @{ Path = (Join-Path $d 'v2\AutoHotkey64.exe'); UiAccess = $false } }
     foreach ($c in $candidates) {
         if (Test-Path $c.Path) { return [pscustomobject]$c }
     }
     return $null
+}
+
+# True when an AutoHotkey installation exists only for the current user (it has no UI Access build).
+function Test-AutoHotkeyPerUser {
+    if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs\AutoHotkey\v2\AutoHotkey64.exe')) { return $true }
+    return (@(Get-AutoHotkeyInstalls | Where-Object { -not $_.AllUsers }).Count -gt 0)
 }
 
 function Install-Shortcuts($log) {

@@ -72,6 +72,13 @@ CheckModeError(err, *) {
 }
 
 SetupTray() {
+    ; Dark menus, like the other win-macnifier windows. uxtheme ordinals 135 (SetPreferredAppMode, 2 = dark)
+    ; and 136 (FlushMenuThemes) exist since Windows 10 1903; without them the menu simply stays light.
+    try {
+        uxtheme := DllCall("LoadLibrary", "Str", "uxtheme.dll", "Ptr")
+        DllCall(DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 135, "Ptr"), "Int", 2)
+        DllCall(DllCall("GetProcAddress", "Ptr", uxtheme, "Ptr", 136, "Ptr"))
+    }
     icon := A_ScriptDir "\..\assets\icon.ico"
     if FileExist(icon)
         TraySetIcon(icon)

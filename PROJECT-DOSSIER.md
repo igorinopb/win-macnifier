@@ -33,9 +33,16 @@ open-source tools and original code. Functional changes only; no heavy theming.
   Keyboard Manager is switched off when nothing is left. Backup + manifest in `backup\powertoys`; Remove...
   restores the files and takes the moved entries out of the user's file. PowerToys codes: 260 = "Win",
   256 = "Disable".
-- 2026-12-10 AutoHotkey is installed for all users (winget `--scope machine`): only that installation has the
-  UI Access build (`AutoHotkey64_UIA.exe`), which lets the shortcuts work in administrator windows (UIPI blocks
-  normal hooks there). It must be started through ShellExecute (Start-Process, a .lnk), never CreateProcess.
+- 2026-12-10 AutoHotkey is installed for all users: only that installation has the UI Access build
+  (`AutoHotkey64_UIA.exe`), which lets the shortcuts work in administrator windows (UIPI blocks normal hooks
+  there). It must be started through ShellExecute (Start-Process, a .lnk), never CreateProcess. winget runs
+  elevated for it (`Start-Process -Verb RunAs`): a setup that is not elevated installs for the current user only
+  (shown as "AutoHotkey (user)", under `%LOCALAPPDATA%\Programs`). The AutoHotkey setup reinstalls into the folder
+  it already uses and closes running scripts, so the `ahk-machine` fix uninstalls a per-user copy first, and the
+  installer starts the shortcuts again afterwards (the scan shows "Not running" when they are stopped).
+- 2026-12-10 No standard Windows dialogs: confirmations, notices and errors use `Show-MacDialog` (`ui/Dialog.xaml`,
+  laid out like a macOS alert: icon, bold heading, message, optional checkbox, theme buttons, red main button for
+  removals). The plain message box is only a last resort if WPF itself fails. The AutoHotkey tray menu is dark.
 - 2026-12-10 Defaults added: Alt+C / Alt+Shift+C type c / C with cedilla (Mac Option+C). Win+Shift+S sends
   Alt+Shift+S for the user's own screenshot app; off by default (it replaces the Snipping Tool key), turned on
   by the PowerToys move when the user had that remap.
@@ -49,11 +56,13 @@ open-source tools and original code. Functional changes only; no heavy theming.
 - `installer/Components.ps1`: components, scan, conflicts, install/remove/fix/restore logic (no UI).
 - `tests/Test-Components.ps1`: logic tests on temporary files, plus the real script's `--check` (CI).
   `tests/Test-InstallShortcuts.ps1`: installs, runs and removes the shortcuts for real (CI machine only).
-- `ui/`: shared theme and window helpers. `assets/`: app icon.
+- `ui/`: shared theme (`Theme.xaml`), window helpers and `Show-MacDialog` (`Glass.ps1`), dialog layout
+  (`Dialog.xaml`). `assets/`: app icon.
 - `installer/SetupWindow.xaml`: installer layout. `installer/Setup.ps1`: scan, checklist, install and uninstall. `-ScanOnly` prints the scan and changes nothing.
 - `.github/workflows/check.yml`: parses every PowerShell script, checks ASCII, runs the scan and the tests,
   validates the AutoHotkey script, installs AutoHotkey for all users on the runner, loads the XAML and
-  uploads a screenshot of the installer window (artifact `installer-screenshot`). The runner is elevated and
+  uploads screenshots of the installer window and two sample dialogs (artifact `installer-screenshot`; also
+  printed as base64 in the log, which a cloud session can read when the artifact host is blocked). The runner is elevated and
   has winget: AutoHotkey lands in Program Files there even with `--scope user`, so the per-user case cannot
   be reproduced in CI (checked 2026-12-10; `winget install --force` reinstalls an installed package).
 

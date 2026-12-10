@@ -8,6 +8,8 @@
   tools are only installed through their official winget packages and are listed with their license in the
   README.
 - No Apple assets (icons, wallpapers, SF fonts, cursors).
+- Every window looks like the rest of win-macnifier (`ui/Theme.xaml`, `ui/Glass.ps1`), buttons included. Confirmations,
+  notices and errors use `Show-MacDialog`, never the standard Windows message box.
 - Branches: every change is committed and pushed to `dev`. `main` only receives `dev` (fast-forward merge)
   after the maintainer has tested it and said it can go. A big new feature may get its own branch from `dev`,
   which merges back into `dev`, never straight into `main`.

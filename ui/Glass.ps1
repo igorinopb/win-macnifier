@@ -106,6 +106,84 @@ function Invoke-UiEvents {
     [System.Windows.Threading.Dispatcher]::PushFrame($frame)
 }
 
+# Shows a win-macnifier dialog (ui/Dialog.xaml, laid out like a macOS alert) and waits for an answer. Use it for
+# every confirmation, notice and error instead of the standard Windows message box.
+#   -Owner        window to center on and stay above (optional)
+#   -Heading      bold first line; -Message the text under it
+#   -Primary      the main button (Enter); -Secondary the other one (Esc), leave empty for a single button
+#   -Destructive  shows the main button in red, for actions that remove something
+#   -CheckText    adds a checkbox with this text; -Checked is its first state
+#   -ScreenshotPath  saves a picture of the dialog (over its owner) and closes it: used by CI to review the look
+# Returns an object with Button ('Primary', 'Secondary' or 'Closed') and Checked.
+function Show-MacDialog {
+    param($Owner = $null, [string]$Heading = '', [string]$Message = '', [string]$Primary = 'OK',
+          [string]$Secondary = '', [switch]$Destructive, [string]$CheckText = '', [bool]$Checked = $true,
+          [string]$ScreenshotPath = '')
+    $dialog = Import-Xaml (Join-Path $script:UiDir 'Dialog.xaml')
+    [void](Import-MacTheme $dialog)
+    Enable-GlassWindow $dialog
+    Set-AppIcon $dialog $dialog.FindName('Icon')
+    $dialog.Title = $(if ($Heading) { $Heading } else { 'win-macnifier' })
+
+    # (PowerShell names are not case-sensitive: these must not reuse the parameter names.)
+    $headingBlock = $dialog.FindName('Heading'); $messageBlock = $dialog.FindName('Message')
+    $headingBlock.Text = $Heading
+    if (-not $Heading) { $headingBlock.Visibility = 'Collapsed'; $messageBlock.Margin = New-Object System.Windows.Thickness(0, 14, 0, 0) }
+    $messageBlock.Text = $Message
+    if (-not $Message) { $messageBlock.Visibility = 'Collapsed' }
+
+    $check = $dialog.FindName('Check')
+    if ($CheckText) {
+        $dialog.FindName('CheckRow').Visibility = 'Visible'
+        $dialog.FindName('CheckText').Text = $CheckText
+        $check.IsChecked = $Checked
+        # The whole row toggles the checkbox, like a label.
+        $dialog.FindName('CheckRow').Add_PreviewMouseLeftButtonDown({
+            param($s, $e)
+            $check.IsChecked = -not $check.IsChecked
+            $e.Handled = $true
+        }.GetNewClosure())
+    }
+
+    $result = [pscustomobject]@{ Button = 'Closed'; Checked = $false }
+    $btnPrimary = $dialog.FindName('BtnPrimary'); $btnSecondary = $dialog.FindName('BtnSecondary')
+    $btnPrimary.Content = $Primary
+    if ($Destructive) { $btnPrimary.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString('#FFFF453A') }
+    if ($Secondary) {
+        $btnSecondary.Content = $Secondary
+    } else {
+        $btnSecondary.Visibility = 'Collapsed'
+        $btnSecondary.IsCancel = $false
+        [System.Windows.Controls.Grid]::SetColumn($btnPrimary, 0)
+        [System.Windows.Controls.Grid]::SetColumnSpan($btnPrimary, 2)
+        $btnPrimary.Margin = New-Object System.Windows.Thickness(0)
+        $btnPrimary.IsCancel = $true
+    }
+    $btnPrimary.Add_Click({ $result.Button = 'Primary'; $dialog.Close() }.GetNewClosure())
+    $btnSecondary.Add_Click({ $result.Button = 'Secondary'; $dialog.Close() }.GetNewClosure())
+
+    # No title bar: drag the dialog by its background.
+    $dialog.FindName('Root').Add_MouseLeftButtonDown({ try { $dialog.DragMove() } catch { } }.GetNewClosure())
+
+    $ownerOk = $false
+    if ($Owner) { try { $dialog.Owner = $Owner; $ownerOk = $true } catch { } }
+    if (-not $ownerOk) { $dialog.WindowStartupLocation = 'CenterScreen'; $dialog.ShowInTaskbar = $true }
+
+    if ($ScreenshotPath) {
+        $shotTarget = $(if ($ownerOk) { $Owner } else { $dialog })
+        # A closure does not see script functions, so it gets this one as a script block.
+        $saveShot = ${function:Save-WindowScreenshot}
+        $timer = New-Object System.Windows.Threading.DispatcherTimer
+        $timer.Interval = [TimeSpan]::FromSeconds(1.5)
+        $timer.Add_Tick({ $timer.Stop(); & $saveShot $shotTarget $ScreenshotPath; $dialog.Close() }.GetNewClosure())
+        $dialog.Add_ContentRendered({ $timer.Start() }.GetNewClosure())
+    }
+
+    [void]$dialog.ShowDialog()
+    $result.Checked = [bool]$check.IsChecked
+    return $result
+}
+
 # Saves a picture of the window as it appears on screen (backdrop included). Used by CI to review the look.
 function Save-WindowScreenshot($window, [string]$path) {
     Add-Type -AssemblyName System.Drawing
