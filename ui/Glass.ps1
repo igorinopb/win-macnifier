@@ -75,6 +75,17 @@ function Enable-GlassWindow($window, [string]$fallbackColor = '#FF1C1C1F') {
     $window.Add_SourceInitialized($handler)
 }
 
+# Sets the app icon on the window (taskbar, Alt+Tab) and, if given, on an Image element.
+function Set-AppIcon($window, $image) {
+    $root = Join-Path $script:UiDir '..\assets'
+    $ico = Join-Path $root 'icon.ico'
+    $png = Join-Path $root 'icon-256.png'
+    if (Test-Path $ico) { $window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-Object System.Uri((Resolve-Path $ico).Path))) }
+    if ($image -and (Test-Path $png)) {
+        $image.Source = New-Object System.Windows.Media.Imaging.BitmapImage((New-Object System.Uri((Resolve-Path $png).Path)))
+    }
+}
+
 # Processes pending UI work so the window stays responsive during a long loop.
 function Invoke-UiEvents {
     $frame = New-Object System.Windows.Threading.DispatcherFrame

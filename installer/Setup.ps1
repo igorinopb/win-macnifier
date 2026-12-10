@@ -248,6 +248,7 @@ if ($ScanOnly) {
 $window = Import-Xaml (Join-Path $PSScriptRoot 'SetupWindow.xaml')
 $theme = Import-MacTheme $window
 Enable-GlassWindow $window
+Set-AppIcon $window $window.FindName('AppIcon')
 
 $ui = @{}
 foreach ($name in 'BtnClose', 'BtnMinimize', 'ComponentRows', 'ConflictRows', 'BtnDetails', 'DetailsCard', 'Log',
