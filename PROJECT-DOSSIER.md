@@ -22,24 +22,40 @@ open-source tools and original code. Functional changes only; no heavy theming.
 - 2026-12-10 App icon: an original pear drawing with a bite (`assets/icon.svg`, rendered to `icon.ico` /
   `icon-256.png`), drawn from scratch, no third-party art. The owner chose the bite knowing the trademark risk
   (Apple challenged a pear logo in 2020, Prepear); revisit if the project is ever challenged.
-- 2026-12-10 Installer fixes for conflicts are opt-in checkboxes: only PowerToys remaps on the same keys as
-  ours are removed (others kept), startup AutoHotkey scripts are moved to a backup, and Remove... restores both.
+- 2026-12-10 Installer fixes for conflicts are opt-in checkboxes (checked by default); startup AutoHotkey
+  scripts are moved to a backup, and Remove... restores every fix.
 - 2026-12-09 No personal data anywhere in the repo (see `CLAUDE.md`).
 - 2026-12-10 Cmd-style shortcuts live in one AutoHotkey v2 script (not PowerToys Keyboard Manager): one source
   of truth, no remap loops, per-shortcut switches in the control panel. PowerToys stays for its other modules.
+- 2026-12-10 All remaps in one place: the installer moves PowerToys Keyboard Manager remaps into the user's
+  file (same keys as a default: the Mac-style default takes over; others become personal sections, app-specific
+  and text ones included). Program/URL launchers, two-step chords and modifier-key remaps stay in PowerToys.
+  Keyboard Manager is switched off when nothing is left. Backup + manifest in `backup\powertoys`; Remove...
+  restores the files and takes the moved entries out of the user's file. PowerToys codes: 260 = "Win",
+  256 = "Disable".
+- 2026-12-10 AutoHotkey is installed for all users (winget `--scope machine`): only that installation has the
+  UI Access build (`AutoHotkey64_UIA.exe`), which lets the shortcuts work in administrator windows (UIPI blocks
+  normal hooks there). It must be started through ShellExecute (Start-Process, a .lnk), never CreateProcess.
+- 2026-12-10 Defaults added: Alt+C / Alt+Shift+C type c / C with cedilla (Mac Option+C). Win+Shift+S sends
+  Alt+Shift+S for the user's own screenshot app; off by default (it replaces the Snipping Tool key), turned on
+  by the PowerToys move when the user had that remap.
 
 ## Layout
 - `Install.cmd`: entry point.
 - `shortcuts/`: `win-macnifier-shortcuts.ahk` (AutoHotkey v2) reads `shortcuts.ini` (defaults, with PowerToys-style
-  `vk` codes) and `%APPDATA%\win-macnifier\shortcuts.ini` `[enabled]` (user on/off, reloads on change).
+  `vk` codes) and the user's `%APPDATA%\win-macnifier\shortcuts.ini` (`[enabled]` on/off, sections that change
+  a default or add a personal shortcut; reloads on change). `--check` loads everything and exits (tests).
   Installed to `%LOCALAPPDATA%\win-macnifier\app`, started from a Startup-folder shortcut.
 - `installer/Components.ps1`: components, scan, conflicts, install/remove/fix/restore logic (no UI).
-- `tests/Test-Components.ps1`: logic tests on temporary files (CI).
+- `tests/Test-Components.ps1`: logic tests on temporary files, plus the real script's `--check` (CI).
+  `tests/Test-InstallShortcuts.ps1`: installs, runs and removes the shortcuts for real (CI machine only).
 - `ui/`: shared theme and window helpers. `assets/`: app icon.
 - `installer/SetupWindow.xaml`: installer layout. `installer/Setup.ps1`: scan, checklist, install and uninstall. `-ScanOnly` prints the scan and changes nothing.
-- `.github/workflows/check.yml`: parses every PowerShell script, loads the XAML, runs the scan and
+- `.github/workflows/check.yml`: parses every PowerShell script, checks ASCII, runs the scan and the tests,
+  validates the AutoHotkey script, installs AutoHotkey for all users on the runner, loads the XAML and
   uploads a screenshot of the installer window (artifact `installer-screenshot`).
 
 ## Next
 Roadmap in `README.md`. Step 3: control panel (WPF like the installer, not AutoHotkey: AHK cannot draw the
 macOS look). The shortcuts script already reloads when the user file changes, so the panel only edits that file.
+Step 4's own screenshot tool can listen on Alt+Shift+S, so `screenshot-app` could then be on by default.

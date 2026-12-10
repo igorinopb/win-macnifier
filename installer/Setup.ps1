@@ -273,6 +273,38 @@ function Invoke-Winget([string[]]$arguments) {
     return $p.ExitCode
 }
 
+# Installs a winget package. With a scope (for example 'machine') that scope is tried first; if winget
+# cannot install it that way, it tries again with its own choice.
+function Install-WingetPackage([string]$wingetId, [string]$scope, [switch]$Force) {
+    $common = @('install', '--id', $wingetId, '--exact', '--source', 'winget',
+        '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    if ($Force) { $common += '--force' }
+    if ($scope) {
+        $code = Invoke-Winget ($common + @('--scope', $scope))
+        if ($code -eq 0) { return 0 }
+        Write-Log "  winget could not install it for scope '$scope' (exit code $code); trying again without a scope."
+    }
+    return (Invoke-Winget $common)
+}
+
+# Adds an installation of AutoHotkey for all users, whose UI Access build lets the shortcuts work in
+# administrator windows. Returns $true when that build is there afterwards.
+function Install-AhkForAllUsers {
+    $c = Get-Component 'autohotkey'
+    Set-Status 'Installing AutoHotkey for all users...'
+    Write-Log 'Installing AutoHotkey for all users (Windows asks for permission)...'
+    $code = Invoke-Winget @('install', '--id', $c.WingetId, '--exact', '--source', 'winget', '--scope', 'machine', '--force',
+        '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+    $ahk = Find-AutoHotkeyExe
+    if ($ahk -and $ahk.UiAccess) {
+        Write-Log 'AutoHotkey for all users is installed: the shortcuts work in administrator windows too.'
+        return $true
+    }
+    Write-Log "AutoHotkey for all users was not installed (winget exit code $code). To do it by hand: uninstall AutoHotkey in Windows Settings > Apps, click Scan Again here, and install it from the list."
+    $ui.DetailsCard.Visibility = 'Visible'; $ui.BtnDetails.Content = 'Hide'
+    return $false
+}
+
 function Get-OneStatus([string]$id) {
     return @(Get-ComponentStatus | Where-Object { $_.Component.Id -eq $id })[0]
 }
@@ -337,8 +369,7 @@ $ui.BtnInstall.Add_Click({
             $c = $row.Component
             Set-Status "Installing $($c.Name)..."
             Write-Log "Installing $($c.Name) with winget ($($c.WingetId))..."
-            $code = Invoke-Winget @('install', '--id', $c.WingetId, '--exact', '--source', 'winget',
-                '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+            $code = Install-WingetPackage $c.WingetId $c.Scope
             if ((Get-OneStatus $c.Id).Installed) {
                 Write-Log "$($c.Name): installed."
                 $state.InstalledByUs = @($state.InstalledByUs) + $c.Id
@@ -348,14 +379,21 @@ $ui.BtnInstall.Add_Click({
                 $ui.DetailsCard.Visibility = 'Visible'; $ui.BtnDetails.Content = 'Hide'
             }
         }
+        # When AutoHotkey changes, shortcuts that are already installed are started again with the new build.
+        $restartShortcuts = @($wingetRows | Where-Object { $_.Component.Id -eq 'autohotkey' }).Count -gt 0
         foreach ($fix in $fixes) {
-            Set-Status 'Turning off conflicting shortcuts...'
+            Set-Status 'Applying fixes...'
             try {
                 switch ($fix.FixId) {
-                    'powertoys-remaps' { Disable-PowerToysRemaps $LogAction }
+                    'powertoys-remaps' { Move-PowerToysRemaps $LogAction }
                     'startup-ahk'      { Disable-StartupAhk $fix.Data $LogAction }
+                    'ahk-machine'      { if (Install-AhkForAllUsers) { $restartShortcuts = $true } }
                 }
             } catch { Write-Log "Could not apply a fix: $($_.Exception.Message)" }
+        }
+        if ($restartShortcuts -and (Test-Path $ShortcutsScript) -and
+            @($localRows | Where-Object { $_.Component.Id -eq 'shortcuts' }).Count -eq 0) {
+            try { Install-Shortcuts $LogAction } catch { Write-Log "Could not restart the shortcuts: $($_.Exception.Message)" }
         }
         foreach ($row in $localRows) {
             $c = $row.Component

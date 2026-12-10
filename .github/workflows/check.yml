@@ -7,6 +7,7 @@ on:
 jobs:
   powershell:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Parse PowerShell scripts (Windows PowerShell 5.1)
@@ -27,18 +28,19 @@ jobs:
       - name: Run the installer scan (changes nothing)
         shell: powershell
         run: .\installer\Setup.ps1 -ScanOnly
-      - name: Test installer logic (uses temporary files only)
-        shell: powershell
-        run: .\tests\Test-Components.ps1
-      - name: Validate AutoHotkey scripts
+      - name: Get AutoHotkey v2 (portable copy for the checks)
         shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # The official AutoHotkey release zip from GitHub (autohotkey.com blocks CI downloads).
-          gh release download --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2*.zip' --dir $env:RUNNER_TEMP
+          # The official AutoHotkey release files from GitHub (autohotkey.com blocks CI downloads).
+          gh release download --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2*' --dir $env:RUNNER_TEMP
+          Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*' | ForEach-Object { Write-Host "downloaded $($_.Name)" }
           $zip = @(Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*.zip')[0].FullName
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
+      - name: Validate AutoHotkey scripts
+        shell: powershell
+        run: |
           $exe = Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe'
           $failed = $false
           Get-ChildItem -Recurse -Filter *.ahk | ForEach-Object {
@@ -46,6 +48,29 @@ jobs:
             if ($p.ExitCode -ne 0) { Write-Host "FAIL $($_.Name) (exit $($p.ExitCode))"; $failed = $true } else { Write-Host "OK $($_.Name)" }
           }
           if ($failed) { exit 1 }
+      - name: Test installer logic (uses temporary files only)
+        shell: powershell
+        run: .\tests\Test-Components.ps1 -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe')
+      - name: Install AutoHotkey for all users (CI machine only)
+        shell: powershell
+        run: |
+          $setup = @(Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*setup*.exe')[0]
+          if ($setup) {
+            $p = Start-Process -FilePath $setup.FullName -ArgumentList '/silent' -PassThru
+          } else {
+            # No setup program in the release: use the installer script that comes in the zip.
+            $ahkDir = Join-Path $env:RUNNER_TEMP 'ahk'
+            $p = Start-Process -FilePath (Join-Path $ahkDir 'AutoHotkey64.exe') -ArgumentList ('"' + (Join-Path $ahkDir 'UX\install.ahk') + '"'), '/silent' -PassThru
+          }
+          $null = $p.Handle
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host 'The AutoHotkey installer did not finish within 5 minutes.'; exit 1 }
+          Write-Host "installer exit code: $($p.ExitCode)"
+          $lua = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System').EnableLUA
+          Write-Host "UAC (EnableLUA): $lua; winget present: $([bool](Get-Command winget.exe -ErrorAction SilentlyContinue))"
+          Get-ChildItem (Join-Path $env:ProgramFiles 'AutoHotkey') -Recurse -Filter *.exe -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.FullName }
+      - name: Install, run and remove the shortcuts (CI machine only)
+        shell: powershell
+        run: .\tests\Test-InstallShortcuts.ps1
       - name: Check XAML files load
         shell: powershell
         run: |

@@ -24,7 +24,7 @@ Requirements: Windows 11 (Windows 10 may work), Windows PowerShell 5.1 (built in
 | Component | Provided by | What it does |
 |---|---|---|
 | PowerToys | Microsoft (MIT), installed with winget | Command Palette (Spotlight), Peek (Quick Look), FancyZones |
-| AutoHotkey v2 | AutoHotkey (GPL-2.0), installed with winget | Runs the win-macnifier shortcut script and control panel |
+| AutoHotkey v2 | AutoHotkey (GPL-2.0), installed with winget for all users | Runs the win-macnifier shortcut script |
 | Mac-style shortcuts | win-macnifier (MIT) | Win works like Cmd, Alt like Option (see below). Starts with Windows |
 | Windhawk | Ramen Software (GPL-3.0), installed with winget | Optional mods, e.g. window buttons on the left |
 
@@ -44,13 +44,40 @@ An AutoHotkey v2 script ([`shortcuts/`](shortcuts)) with these defaults. The ful
 | Win+Left / Right | Line start / end | Win+Up / Down | Document start / end |
 | Win+Backspace | Delete to line start | Alt+Left / Right | Previous / next word |
 | Alt+Backspace / Delete | Delete word | Shift with any of these | Select instead of move |
+| Alt+C / Alt+Shift+C | Type c / C with cedilla (like Option+C) | Win+Shift+S | Your own screenshot app (off by default) |
 
-Each shortcut can be turned off: right-click the pear icon in the tray > **Edit my choices**, and set its id
-to `0` under `[enabled]` (the control panel will do this with a switch). Windows-reserved keys such as Win+L
-are not changed.
+Win+Shift+S is off by default because it replaces the Windows Snipping Tool shortcut: when on, it sends
+Alt+Shift+S, so set your screenshot app to that key. Windows-reserved keys such as Win+L are not changed.
 
-If PowerToys Keyboard Manager already remaps the same keys, the installer offers to turn those remaps off
-(only the overlapping ones; a backup is kept and **Remove...** restores it).
+**Your own choices** live in `%APPDATA%\win-macnifier\shortcuts.ini`, which win-macnifier never overwrites
+(right-click the pear icon in the tray > **Edit my shortcuts**). The script reloads by itself when you save it.
+Turn shortcuts on or off by id, change a default one by giving a section with its id, or add your own with
+the same fields as [`shortcuts/shortcuts.ini`](shortcuts/shortcuts.ini). Put comments on their own lines.
+
+```ini
+[enabled]
+; turn a default shortcut off, and an optional one on
+zoom-in=0
+screenshot-app=1
+
+; your own: Win+Shift+E types a text, only in Outlook
+[my-signature]
+hotkey=$#+e
+action=text
+text=Kind regards
+app=outlook.exe
+```
+
+**All shortcuts in one place.** If PowerToys Keyboard Manager has remaps, the installer offers to move them
+into win-macnifier: on keys where win-macnifier has a Mac-style shortcut, that shortcut takes over; the others
+become your own entries in the file above (app-specific remaps, text, and single-key remaps included). Remaps
+that start a program or open a link, two-step chords and remapped modifier keys stay in PowerToys. When none
+are left, Keyboard Manager is switched off. A backup is kept, and **Remove...** puts everything back.
+
+**Administrator windows.** Windows does not let normal programs send keys to windows that run as
+administrator (Task Manager, Windhawk, some installers). AutoHotkey installed for all users has a
+"UI Access" build that may, so the installer installs AutoHotkey that way and starts the shortcuts with it.
+If AutoHotkey is only installed for your user, the installer offers to add the all-users installation.
 
 Third-party tools are downloaded from their official winget packages; no third-party code is copied into
 this repository. Everything in this repository is original code under the MIT license.
@@ -58,7 +85,8 @@ this repository. Everything in this repository is original code under the MIT li
 ## Roadmap
 
 1. Installer with pre-install scan and component checklist. *(done)*
-2. Cmd-style shortcuts (Win key acts like Cmd) and Win+V clipboard paste / history. *(done)*
+2. Cmd-style shortcuts (Win key acts like Cmd), Win+V clipboard paste / history, and PowerToys remaps moved
+   into one place. *(done)*
 3. Control panel: an on/off switch and a "start with Windows" option per feature, showing which tool
    provides it, with a shortcut to the tool's own settings when the switch lives there.
 4. PowerToys setup (Spotlight, Quick Look, window snapping) and small original apps (shortcut cheat sheet,

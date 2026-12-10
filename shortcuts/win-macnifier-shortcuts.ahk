@@ -1,9 +1,24 @@
 ; win-macnifier shortcuts: the Win key works like the Mac Cmd key and Alt like Option.
 ; Original work, MIT license. Requires AutoHotkey v2 (installed by the win-macnifier installer).
 ;
-; The shortcut list is shortcuts.ini next to this script. A user's on/off choices live in
-; %APPDATA%\win-macnifier\shortcuts.ini, section [enabled], one line per shortcut id (1 = on, 0 = off).
-; The script reloads by itself when that file changes.
+; Two files are read:
+;   shortcuts.ini next to this script                 the default list (part of win-macnifier)
+;   %APPDATA%\win-macnifier\shortcuts.ini             the user's own file (never part of win-macnifier):
+;       [enabled]  one line per shortcut id, 1 = on, 0 = off
+;       [any-id]   a section with the same fields as the default list adds a personal shortcut, or, when the
+;                  id matches a default one, changes that shortcut's fields
+; The script reloads by itself when the user's file changes.
+;
+; Fields of a shortcut section:
+;   hotkey   AutoHotkey v2 hotkey (# Win, ! Alt, + Shift, ^ Ctrl, $ keyboard hook, * any modifiers)
+;   action   send | text | key-remap | none (the keys do nothing) | clipboard-history | minimize | alttab
+;   send     keys to send (action=send), or the target key name (action=key-remap)
+;   text     text to type (action=text)
+;   app      optional program name, e.g. chrome.exe: the shortcut only works while that program is active
+;   enabled  1 or 0
+;
+; Command line (used by tests): --check        load every shortcut, print problems, exit with 0 or 1
+;                               --user-file F  read the user's file from F instead
 
 #Requires AutoHotkey v2.0
 #SingleInstance Force
@@ -16,12 +31,45 @@ A_MenuMaskKey := "vkE8"
 global DefaultsFile := A_ScriptDir "\shortcuts.ini"
 global UserDir := A_AppData "\win-macnifier"
 global UserFile := UserDir "\shortcuts.ini"
+global CheckMode := false
 global UserFileTime := ""
+global Missing := "<<missing>>"
+
+ParseArgs()
+if CheckMode {
+    ; No error dialogs in check mode: print the error and exit, so a test never waits for a click.
+    OnError(CheckModeError)
+    problems := LoadShortcuts()
+    FileAppend(problems = "" ? "OK: all shortcuts loaded`n" : "Problems:`n" problems, "*")
+    ExitApp(problems = "" ? 0 : 1)
+}
 
 SetupTray()
-LoadShortcuts()
+problems := LoadShortcuts()
+if problems != ""
+    TrayTip("Some shortcuts could not be turned on:`n" problems, "win-macnifier", "Iconx")
 UserFileTime := GetUserFileTime()
 SetTimer(WatchUserFile, 2000)
+
+ParseArgs() {
+    global CheckMode, UserFile, UserDir
+    i := 1
+    while i <= A_Args.Length {
+        if A_Args[i] = "--check"
+            CheckMode := true
+        else if A_Args[i] = "--user-file" && i < A_Args.Length {
+            i++
+            UserFile := A_Args[i]
+            SplitPath(UserFile, , &UserDir)
+        }
+        i++
+    }
+}
+
+CheckModeError(err, *) {
+    FileAppend("Error: " err.Message "`n", "*")
+    ExitApp(2)
+}
 
 SetupTray() {
     icon := A_ScriptDir "\..\assets\icon.ico"
@@ -34,7 +82,7 @@ SetupTray() {
     tray.Disable("win-macnifier shortcuts")
     tray.Add()
     tray.Add("Pause shortcuts", TogglePause)
-    tray.Add("Edit my choices", OpenUserFile)
+    tray.Add("Edit my shortcuts", OpenUserFile)
     tray.Add("Reload", (*) => Reload())
     tray.Add()
     tray.Add("Quit", (*) => ExitApp())
@@ -52,7 +100,8 @@ OpenUserFile(*) {
     if !DirExist(UserDir)
         DirCreate(UserDir)
     if !FileExist(UserFile)
-        FileAppend("; 1 = on, 0 = off. Ids are the section names in " DefaultsFile "`r`n[enabled]`r`n", UserFile)
+        FileAppend("; win-macnifier: your own shortcut choices. See " DefaultsFile " for the fields.`r`n"
+            . "; [enabled] turns shortcuts on (1) or off (0) by id.`r`n[enabled]`r`n", UserFile, "UTF-16")
     Run('notepad.exe "' UserFile '"')
 }
 
@@ -61,42 +110,89 @@ GetUserFileTime() {
 }
 
 WatchUserFile() {
-    global UserFileTime
     if GetUserFileTime() != UserFileTime
         Reload()
 }
 
-LoadShortcuts() {
-    failed := ""
-    sections := IniRead(DefaultsFile)
-    for id in StrSplit(sections, "`n", "`r") {
-        if id = ""
-            continue
-        keys := IniRead(DefaultsFile, id, "hotkey", "")
-        if keys = ""
-            continue
-        enabled := IniRead(DefaultsFile, id, "enabled", "1")
-        if FileExist(UserFile)
-            enabled := IniRead(UserFile, "enabled", id, enabled)
-        if enabled != "1"
-            continue
-        action := IniRead(DefaultsFile, id, "action", "send")
-        keysToSend := IniRead(DefaultsFile, id, "send", "")
-        try {
-            Hotkey(keys, MakeAction(action, keysToSend), "On")
-        } catch as err {
-            failed .= id " (" err.Message ")`n"
-        }
+SectionNames(file) {
+    names := []
+    if !FileExist(file)
+        return names
+    for name in StrSplit(IniRead(file), "`n", "`r")
+        if name != ""
+            names.Push(name)
+    return names
+}
+
+; A field of a shortcut: the user's file wins over the default list.
+Field(id, key, fallback := "") {
+    if FileExist(UserFile) {
+        v := IniRead(UserFile, id, key, Missing)
+        if v != Missing
+            return v
     }
-    if failed != ""
-        TrayTip("Some shortcuts could not be turned on:`n" failed, "win-macnifier", "Iconx")
+    v := IniRead(DefaultsFile, id, key, Missing)
+    return v != Missing ? v : fallback
+}
+
+IsEnabled(id) {
+    if FileExist(UserFile) {
+        v := IniRead(UserFile, "enabled", id, Missing)
+        if v != Missing
+            return v = "1"
+    }
+    return Field(id, "enabled", "1") = "1"
+}
+
+; Loads every shortcut and returns a text listing the ones that failed (empty when all loaded).
+LoadShortcuts() {
+    problems := ""
+    seen := Map()
+    ids := []
+    for id in SectionNames(DefaultsFile)
+        if !seen.Has(id)
+            seen[id] := true, ids.Push(id)
+    for id in SectionNames(UserFile)
+        if id != "enabled" && !seen.Has(id)
+            seen[id] := true, ids.Push(id)
+
+    for id in ids {
+        keys := Field(id, "hotkey")
+        if keys = "" || !IsEnabled(id)
+            continue
+        action := Field(id, "action", "send")
+        app := Field(id, "app")
+        try {
+            if app != ""
+                HotIfWinActive("ahk_exe " app)
+            if action = "key-remap" {
+                target := Field(id, "send")
+                if target = ""
+                    throw ValueError("no target key")
+                Hotkey(keys, MakeKeyDown(target), "On")
+                Hotkey(keys " up", MakeKeyUp(target), "On")
+            } else {
+                Hotkey(keys, MakeAction(action, Field(id, "send"), Field(id, "text")), "On")
+            }
+        } catch as err {
+            problems .= id " (" err.Message ")`n"
+        }
+        HotIfWinActive()
+    }
+    return problems
 }
 
 ; Each call returns a new function, so every hotkey keeps its own keys to send.
-MakeAction(action, keysToSend) {
+MakeAction(action, keysToSend, text) {
     switch action {
         case "send":
+            if keysToSend = ""
+                throw ValueError("nothing to send")
             return (*) => Send(keysToSend)
+        case "text":
+            return (*) => SendText(text)
+        case "none":
+            return (*) => 0
         case "clipboard-history":
             return OpenClipboardHistory
         case "minimize":
@@ -106,6 +202,14 @@ MakeAction(action, keysToSend) {
         default:
             throw ValueError("unknown action: " action)
     }
+}
+
+MakeKeyDown(target) {
+    return (*) => Send("{Blind}{" target " down}")
+}
+
+MakeKeyUp(target) {
+    return (*) => Send("{Blind}{" target " up}")
 }
 
 ; Win+Shift+V: wait for Shift to be released, then send a real Win+V, which opens the Windows clipboard history.
