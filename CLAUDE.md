@@ -8,6 +8,8 @@
   tools are only installed through their official winget packages and are listed with their license in the
   README.
 - No Apple assets (icons, wallpapers, SF fonts, cursors).
-- Commit normal changes directly to `main`. Use a separate branch only for a new feature.
+- Branches: every change is committed and pushed to `dev`. `main` only receives `dev` (fast-forward merge)
+  after the maintainer has tested it and said it can go. A big new feature may get its own branch from `dev`,
+  which merges back into `dev`, never straight into `main`.
 - Keep `PROJECT-DOSSIER.md` short and current; record new decisions there after relevant work.
 - Windows-only code cannot be run in the cloud container: say clearly what was not tested on Windows.
