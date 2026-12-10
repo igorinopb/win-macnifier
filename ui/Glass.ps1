@@ -14,6 +14,9 @@ public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attribute
 [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
 public static extern int DwmExtendFrameIntoClientArea(System.IntPtr hwnd, ref Margins margins);
 
+[System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
 [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
 public static extern int GetWindowLong(System.IntPtr hwnd, int index);
 
@@ -23,6 +26,10 @@ public static extern int SetWindowLong(System.IntPtr hwnd, int index, int value)
 }
 
 $script:UiDir = $PSScriptRoot
+
+# Give this process its own taskbar identity, so the taskbar shows the win-macnifier icon instead of grouping the
+# window under Windows PowerShell. Must run before any window is created.
+[void][WinMacnifier.Dwm]::SetCurrentProcessExplicitAppUserModelID('WinMacnifier.App')
 
 # Loads a XAML file (window or resource dictionary).
 function Import-Xaml([string]$path) {
