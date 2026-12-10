@@ -9,20 +9,26 @@ Make Windows behave like macOS (shortcuts, launcher, Quick Look, clipboard, cont
 open-source tools and original code. Functional changes only; no heavy theming.
 
 ## Decisions
-- 2026-12-09 Installer is `Install.cmd`, which opens a Windows PowerShell 5.1 WinForms window. No `.exe`:
+- 2026-12-09 Installer is `Install.cmd`, which opens a Windows PowerShell 5.1 window. No `.exe`:
   unsigned executables trip SmartScreen and antivirus, and a script can be read by anyone.
 - 2026-12-09 The installer scans first: installed components are shown and unchecked; conflicts are listed.
   Uninstall only removes what the installer itself installed (tracked in `%LOCALAPPDATA%\win-macnifier`).
 - 2026-12-10 Third-party tools (PowerToys, AutoHotkey, Windhawk) are installed with winget and kept as
   dependencies; nothing of theirs is copied. Our own features are written from scratch (MIT).
+- 2026-12-10 All windows use a macOS-like dark look: WPF from PowerShell, shared `ui/Theme.xaml` and
+  `ui/Glass.ps1` (acrylic backdrop on Windows 11 22H2+, solid dark fallback, traffic-light buttons on the left,
+  glass cards, macOS-style checkboxes). True Liquid Glass is macOS-only; this approximates it. Keep shapes
+  simple: no glyphs inside glass buttons.
 - 2026-12-09 No personal data anywhere in the repo (see `CLAUDE.md`).
 - 2026-12-10 Cmd-style shortcuts live in one AutoHotkey v2 script (not PowerToys Keyboard Manager): one source
   of truth, no remap loops, per-shortcut switches in the control panel. PowerToys stays for its other modules.
 
 ## Layout
 - `Install.cmd`: entry point.
-- `installer/Setup.ps1`: scan, checklist, install and uninstall. `-ScanOnly` prints the scan and changes nothing.
-- `.github/workflows/check.yml`: parses every PowerShell script and runs the scan on a Windows runner.
+- `ui/`: shared theme and window helpers.
+- `installer/SetupWindow.xaml`: installer layout. `installer/Setup.ps1`: scan, checklist, install and uninstall. `-ScanOnly` prints the scan and changes nothing.
+- `.github/workflows/check.yml`: parses every PowerShell script, loads the XAML, runs the scan and
+  uploads a screenshot of the installer window (artifact `installer-screenshot`).
 
 ## Next
 Roadmap in `README.md`. Step 2: the AutoHotkey shortcut script.

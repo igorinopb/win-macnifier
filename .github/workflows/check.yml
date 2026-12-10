@@ -22,8 +22,29 @@ jobs:
       - name: Check scripts are ASCII (Windows PowerShell 5.1 reads BOM-less files as ANSI)
         shell: powershell
         run: |
-          $bad = Get-ChildItem -Recurse -Include *.ps1, *.cmd | Where-Object { [System.IO.File]::ReadAllBytes($_.FullName) | Where-Object { $_ -gt 127 } | Select-Object -First 1 }
+          $bad = Get-ChildItem -Recurse -Include *.ps1, *.cmd, *.xaml | Where-Object { [System.IO.File]::ReadAllBytes($_.FullName) | Where-Object { $_ -gt 127 } | Select-Object -First 1 }
           if ($bad) { $bad | ForEach-Object { Write-Host "Non-ASCII: $($_.Name)" }; exit 1 }
       - name: Run the installer scan (changes nothing)
         shell: powershell
         run: .\installer\Setup.ps1 -ScanOnly
+      - name: Check XAML files load
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName PresentationFramework
+          Get-ChildItem -Recurse -Filter *.xaml | ForEach-Object {
+            [void][System.Windows.Markup.XamlReader]::Parse([System.IO.File]::ReadAllText($_.FullName))
+            Write-Host "OK $($_.Name)"
+          }
+      - name: Screenshot the installer window (changes nothing)
+        shell: powershell
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'installer.png'
+          powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\installer\Setup.ps1 -Screenshot $out
+          if (-not (Test-Path $out)) { Write-Host 'No screenshot was written'; exit 1 }
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-screenshot
+          path: ${{ runner.temp }}/installer.png
+          if-no-files-found: ignore

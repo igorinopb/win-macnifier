@@ -1,0 +1,104 @@
+# win-macnifier shared window helpers: dark theme, translucent backdrop, rounded corners, no native caption
+# buttons. Dot-source this file, then call Import-MacTheme and Enable-GlassWindow. Original work, MIT license.
+
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Xaml
+
+if (-not ('WinMacnifier.Dwm' -as [type])) {
+    Add-Type -Namespace WinMacnifier -Name Dwm -MemberDefinition @'
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+public struct Margins { public int Left; public int Right; public int Top; public int Bottom; }
+
+[System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attribute, ref int value, int size);
+
+[System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+public static extern int DwmExtendFrameIntoClientArea(System.IntPtr hwnd, ref Margins margins);
+
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+public static extern int GetWindowLong(System.IntPtr hwnd, int index);
+
+[System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+public static extern int SetWindowLong(System.IntPtr hwnd, int index, int value);
+'@
+}
+
+$script:UiDir = $PSScriptRoot
+
+# Loads a XAML file (window or resource dictionary).
+function Import-Xaml([string]$path) {
+    $text = [System.IO.File]::ReadAllText($path)
+    return [System.Windows.Markup.XamlReader]::Parse($text)
+}
+
+# Merges the shared theme into a window's resources.
+function Import-MacTheme($window) {
+    $theme = Import-Xaml (Join-Path $script:UiDir 'Theme.xaml')
+    $window.Resources.MergedDictionaries.Add($theme)
+    return $theme
+}
+
+# Call before the window is shown. Turns on dark mode, the acrylic backdrop (Windows 11 22H2 or newer) and
+# rounded corners, and removes the native caption buttons (the window draws its own traffic lights).
+# Falls back to a solid dark background where the backdrop is not available.
+function Enable-GlassWindow($window, [string]$fallbackColor = '#FF1C1C1F') {
+    $handler = {
+        param($sender, $e)
+        $helper = New-Object System.Windows.Interop.WindowInteropHelper($sender)
+        $hwnd = $helper.Handle
+
+        $GWL_STYLE = -16
+        $WS_SYSMENU = 0x00080000
+        $style = [WinMacnifier.Dwm]::GetWindowLong($hwnd, $GWL_STYLE)
+        [void][WinMacnifier.Dwm]::SetWindowLong($hwnd, $GWL_STYLE, ($style -band (-bnot $WS_SYSMENU)))
+
+        $on = 1
+        [void][WinMacnifier.Dwm]::DwmSetWindowAttribute($hwnd, 20, [ref]$on, 4)        # immersive dark mode
+        $round = 2
+        [void][WinMacnifier.Dwm]::DwmSetWindowAttribute($hwnd, 33, [ref]$round, 4)     # rounded corners
+
+        $acrylic = 3
+        $ok = $false
+        if ([Environment]::OSVersion.Version.Build -ge 22621) {
+            $ok = ([WinMacnifier.Dwm]::DwmSetWindowAttribute($hwnd, 38, [ref]$acrylic, 4) -eq 0)
+        }
+        if ($ok) {
+            $source = [System.Windows.Interop.HwndSource]::FromHwnd($hwnd)
+            $source.CompositionTarget.BackgroundColor = [System.Windows.Media.Colors]::Transparent
+            $m = New-Object WinMacnifier.Dwm+Margins
+            $m.Left = -1; $m.Right = -1; $m.Top = -1; $m.Bottom = -1
+            [void][WinMacnifier.Dwm]::DwmExtendFrameIntoClientArea($hwnd, [ref]$m)
+            $sender.Background = [System.Windows.Media.Brushes]::Transparent
+        } else {
+            $sender.Background = (New-Object System.Windows.Media.BrushConverter).ConvertFromString($fallbackColor)
+        }
+    }.GetNewClosure()
+    $window.Add_SourceInitialized($handler)
+}
+
+# Processes pending UI work so the window stays responsive during a long loop.
+function Invoke-UiEvents {
+    $frame = New-Object System.Windows.Threading.DispatcherFrame
+    $callback = [System.Windows.Threading.DispatcherOperationCallback] {
+        param($f)
+        $f.Continue = $false
+        return $null
+    }
+    [void][System.Windows.Threading.Dispatcher]::CurrentDispatcher.BeginInvoke(
+        [System.Windows.Threading.DispatcherPriority]::Background, $callback, $frame)
+    [System.Windows.Threading.Dispatcher]::PushFrame($frame)
+}
+
+# Saves a picture of the window as it appears on screen (backdrop included). Used by CI to review the look.
+function Save-WindowScreenshot($window, [string]$path) {
+    Add-Type -AssemblyName System.Drawing
+    $source = [System.Windows.PresentationSource]::FromVisual($window)
+    $scale = 1.0
+    if ($source) { $scale = $source.CompositionTarget.TransformToDevice.M11 }
+    $x = [int]($window.Left * $scale); $y = [int]($window.Top * $scale)
+    $w = [int]($window.ActualWidth * $scale); $h = [int]($window.ActualHeight * $scale)
+    $bmp = New-Object System.Drawing.Bitmap($w, $h)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size($w, $h)))
+    $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+}

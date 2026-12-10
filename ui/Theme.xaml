@@ -1,0 +1,201 @@
+<!--
+  win-macnifier shared theme: dark, translucent "glass" surfaces, macOS-like controls.
+  Original work, MIT license. Loaded at runtime by the installer (and later the control panel).
+  Keep this file ASCII only (Windows PowerShell 5.1 reads BOM-less files as ANSI).
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Palette -->
+  <SolidColorBrush x:Key="TextPrimary"   Color="#F2F2F7"/>
+  <SolidColorBrush x:Key="TextSecondary" Color="#A1A1AA"/>
+  <SolidColorBrush x:Key="TextTertiary"  Color="#6E6E76"/>
+  <SolidColorBrush x:Key="Accent"        Color="#0A84FF"/>
+  <SolidColorBrush x:Key="AccentHover"   Color="#3395FF"/>
+  <SolidColorBrush x:Key="Separator"     Color="#1FFFFFFF"/>
+  <SolidColorBrush x:Key="Green"         Color="#30D158"/>
+  <SolidColorBrush x:Key="Orange"        Color="#FF9F0A"/>
+
+  <!-- Window tint over the acrylic backdrop (solid fallback is set from code) -->
+  <SolidColorBrush x:Key="WindowTint" Color="#B01B1B1F"/>
+
+  <!-- Glass card: translucent fill, bright top rim fading down, soft inner highlight -->
+  <LinearGradientBrush x:Key="GlassFill" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#1FFFFFFF" Offset="0"/>
+    <GradientStop Color="#0DFFFFFF" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="GlassRim" StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#59FFFFFF" Offset="0"/>
+    <GradientStop Color="#14FFFFFF" Offset="0.35"/>
+    <GradientStop Color="#0AFFFFFF" Offset="1"/>
+  </LinearGradientBrush>
+
+  <Style x:Key="GlassCard" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource GlassFill}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource GlassRim}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="14"/>
+    <Setter Property="Padding" Value="14,10"/>
+  </Style>
+
+  <!-- Text -->
+  <Style x:Key="Title" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+    <Setter Property="FontSize" Value="20"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style x:Key="SectionHeader" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+    <Setter Property="FontSize" Value="11"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Margin" Value="6,0,0,6"/>
+  </Style>
+  <Style x:Key="Body" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style x:Key="Caption" TargetType="TextBlock">
+    <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+
+  <!-- Traffic-light window buttons (no glyphs: plain circles, like an inactive macOS window) -->
+  <Style x:Key="TrafficLight" TargetType="Button">
+    <Setter Property="Width" Value="12"/>
+    <Setter Property="Height" Value="12"/>
+    <Setter Property="Margin" Value="0,0,8,0"/>
+    <Setter Property="Cursor" Value="Arrow"/>
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Grid>
+            <Ellipse x:Name="dot" Fill="{TemplateBinding Background}" Stroke="#33000000" StrokeThickness="0.5"/>
+            <Ellipse x:Name="shade" Fill="#000000" Opacity="0"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="shade" Property="Opacity" Value="0.15"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="shade" Property="Opacity" Value="0.3"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="dot" Property="Fill" Value="#4A4A50"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Push buttons -->
+  <Style x:Key="PrimaryButton" TargetType="Button">
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="Background" Value="{StaticResource Accent}"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="MinWidth" Value="96"/>
+    <Setter Property="Padding" Value="16,0"/>
+    <Setter Property="Margin" Value="8,0,0,0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8">
+            <Border CornerRadius="8" BorderThickness="0,1,0,0" BorderBrush="#40FFFFFF">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+            </Border>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="bd" Property="Opacity" Value="0.7"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="bd" Property="Opacity" Value="0.4"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="SecondaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+    <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+    <Setter Property="Background" Value="#2EFFFFFF"/>
+  </Style>
+  <Style x:Key="LinkButton" TargetType="Button">
+    <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <ContentPresenter VerticalAlignment="Center"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- macOS-like checkbox: rounded square, filled accent with a white tick when checked -->
+  <Style x:Key="MacCheckBox" TargetType="CheckBox">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Grid Width="18" Height="18" Background="Transparent">
+            <Border x:Name="box" CornerRadius="5" Background="#1AFFFFFF" BorderBrush="#66FFFFFF" BorderThickness="1"/>
+            <Path x:Name="tick" Data="M4,9.5 L7.5,13 L14,5.5" Stroke="White" StrokeThickness="2"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="box" Property="Background" Value="#0A84FF"/>
+              <Setter TargetName="box" Property="BorderBrush" Value="#0A84FF"/>
+              <Setter TargetName="tick" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="box" Property="Opacity" Value="0.4"/>
+              <Setter TargetName="tick" Property="Opacity" Value="0.4"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Status pill -->
+  <Style x:Key="Pill" TargetType="Border">
+    <Setter Property="CornerRadius" Value="9"/>
+    <Setter Property="Padding" Value="8,2"/>
+    <Setter Property="HorizontalAlignment" Value="Left"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <!-- Thin dark scrollbar -->
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="8"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Track x:Name="PART_Track" IsDirectionReversed="True">
+            <Track.Thumb>
+              <Thumb>
+                <Thumb.Template>
+                  <ControlTemplate TargetType="Thumb">
+                    <Border CornerRadius="4" Background="#40FFFFFF" Margin="1,0"/>
+                  </ControlTemplate>
+                </Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+          </Track>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>

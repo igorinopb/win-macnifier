@@ -9,9 +9,13 @@
 
 .PARAMETER ScanOnly
     Print the scan (components and conflicts) to the console and exit. Changes nothing.
+
+.PARAMETER Screenshot
+    Open the window, save a PNG of it to this path after the scan, and close. Changes nothing. Used by CI.
 #>
 param(
-    [switch]$ScanOnly
+    [switch]$ScanOnly,
+    [string]$Screenshot
 )
 
 Set-StrictMode -Version 2.0
@@ -239,117 +243,184 @@ if ($ScanOnly) {
 # Window
 # --------------------------------------------------------------------------------------------
 
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-[System.Windows.Forms.Application]::EnableVisualStyles()
+. (Join-Path $PSScriptRoot '..\ui\Glass.ps1')
 
-$form = New-Object System.Windows.Forms.Form
-$form.Text = 'win-macnifier setup'
-$form.Size = New-Object System.Drawing.Size(860, 640)
-$form.StartPosition = 'CenterScreen'
-$form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
-$form.MinimumSize = New-Object System.Drawing.Size(700, 520)
+$window = Import-Xaml (Join-Path $PSScriptRoot 'SetupWindow.xaml')
+$theme = Import-MacTheme $window
+Enable-GlassWindow $window
 
-$intro = New-Object System.Windows.Forms.Label
-$intro.Text = 'Check the components to install. Components already on this PC are unchecked. Review the possible conflicts below before installing.'
-$intro.Location = New-Object System.Drawing.Point(12, 10)
-$intro.Size = New-Object System.Drawing.Size(820, 34)
-$intro.Anchor = 'Top, Left, Right'
-$form.Controls.Add($intro)
-
-$list = New-Object System.Windows.Forms.ListView
-$list.View = 'Details'
-$list.CheckBoxes = $true
-$list.FullRowSelect = $true
-$list.Location = New-Object System.Drawing.Point(12, 48)
-$list.Size = New-Object System.Drawing.Size(820, 150)
-$list.Anchor = 'Top, Left, Right'
-[void]$list.Columns.Add('Component', 130)
-[void]$list.Columns.Add('Provided by', 160)
-[void]$list.Columns.Add('Status', 250)
-[void]$list.Columns.Add('What it does', 270)
-$form.Controls.Add($list)
-
-$conflictLabel = New-Object System.Windows.Forms.Label
-$conflictLabel.Text = 'Possible conflicts'
-$conflictLabel.Location = New-Object System.Drawing.Point(12, 208)
-$conflictLabel.AutoSize = $true
-$form.Controls.Add($conflictLabel)
-
-$conflictBox = New-Object System.Windows.Forms.ListBox
-$conflictBox.Location = New-Object System.Drawing.Point(12, 228)
-$conflictBox.Size = New-Object System.Drawing.Size(820, 100)
-$conflictBox.Anchor = 'Top, Left, Right'
-$conflictBox.HorizontalScrollbar = $true
-$form.Controls.Add($conflictBox)
-
-$logLabel = New-Object System.Windows.Forms.Label
-$logLabel.Text = 'Log'
-$logLabel.Location = New-Object System.Drawing.Point(12, 338)
-$logLabel.AutoSize = $true
-$form.Controls.Add($logLabel)
-
-$log = New-Object System.Windows.Forms.TextBox
-$log.Multiline = $true
-$log.ScrollBars = 'Vertical'
-$log.ReadOnly = $true
-$log.Location = New-Object System.Drawing.Point(12, 358)
-$log.Size = New-Object System.Drawing.Size(820, 190)
-$log.Anchor = 'Top, Bottom, Left, Right'
-$log.Font = New-Object System.Drawing.Font('Consolas', 9)
-$form.Controls.Add($log)
-
-function New-Button($text, $x) {
-    $b = New-Object System.Windows.Forms.Button
-    $b.Text = $text
-    $b.Size = New-Object System.Drawing.Size(150, 30)
-    $b.Location = New-Object System.Drawing.Point($x, 560)
-    $b.Anchor = 'Bottom, Left'
-    $form.Controls.Add($b)
-    return $b
+$ui = @{}
+foreach ($name in 'BtnClose', 'BtnMinimize', 'ComponentRows', 'ConflictRows', 'BtnDetails', 'DetailsCard', 'Log',
+                  'Status', 'BtnScan', 'BtnRemove', 'BtnInstall', 'Subtitle') {
+    $ui[$name] = $window.FindName($name)
 }
-$btnScan      = New-Button 'Scan again' 12
-$btnInstall   = New-Button 'Install checked' 172
-$btnUninstall = New-Button 'Remove checked' 332
-$btnClose     = New-Button 'Close' 682
-$btnClose.Anchor = 'Bottom, Right'
+$CheckBoxes = @{}
+
+function New-Brush([string]$hex) {
+    return (New-Object System.Windows.Media.BrushConverter).ConvertFromString($hex)
+}
+
+function New-Text([string]$text, [string]$style) {
+    $t = New-Object System.Windows.Controls.TextBlock
+    $t.Text = $text
+    $t.Style = $theme[$style]
+    return $t
+}
+
+function New-RowSeparator {
+    $line = New-Object System.Windows.Controls.Border
+    $line.Height = 1
+    $line.Background = $theme['Separator']
+    $line.Margin = New-Object System.Windows.Thickness(46, 0, 0, 0)
+    return $line
+}
+
+function New-Pill([string]$text, [string]$fg, [string]$bg) {
+    $pill = New-Object System.Windows.Controls.Border
+    $pill.Style = $theme['Pill']
+    $pill.Background = New-Brush $bg
+    $label = New-Object System.Windows.Controls.TextBlock
+    $label.Text = $text
+    $label.FontSize = 11
+    $label.FontWeight = 'SemiBold'
+    $label.Foreground = New-Brush $fg
+    $pill.Child = $label
+    return $pill
+}
+
+# A small round badge with one character, used in front of notes.
+function New-Badge([string]$char, [string]$fg, [string]$bg) {
+    $badge = New-Object System.Windows.Controls.Border
+    $badge.Width = 18; $badge.Height = 18
+    $badge.CornerRadius = New-Object System.Windows.CornerRadius(9)
+    $badge.Background = New-Brush $bg
+    $badge.VerticalAlignment = 'Top'
+    $badge.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
+    $t = New-Object System.Windows.Controls.TextBlock
+    $t.Text = $char
+    $t.FontSize = 11
+    $t.FontWeight = 'Bold'
+    $t.Foreground = New-Brush $fg
+    $t.HorizontalAlignment = 'Center'
+    $t.VerticalAlignment = 'Center'
+    $badge.Child = $t
+    return $badge
+}
+
+# A small green round badge with a white tick.
+function New-TickBadge {
+    $badge = New-Object System.Windows.Controls.Border
+    $badge.Width = 18; $badge.Height = 18
+    $badge.CornerRadius = New-Object System.Windows.CornerRadius(9)
+    $badge.Background = New-Brush '#30D158'
+    $badge.VerticalAlignment = 'Top'
+    $badge.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
+    $tick = New-Object System.Windows.Shapes.Path
+    $tick.Data = [System.Windows.Media.Geometry]::Parse('M4.5,9.5 L7.5,12.5 L13.5,6')
+    $tick.Stroke = [System.Windows.Media.Brushes]::White
+    $tick.StrokeThickness = 1.8
+    $tick.StrokeStartLineCap = 'Round'; $tick.StrokeEndLineCap = 'Round'; $tick.StrokeLineJoin = 'Round'
+    $badge.Child = $tick
+    return $badge
+}
+
+function New-Row([System.Windows.UIElement]$lead, [System.Windows.UIElement]$body, [System.Windows.UIElement]$trail) {
+    $grid = New-Object System.Windows.Controls.Grid
+    $grid.Margin = New-Object System.Windows.Thickness(14, 11, 14, 11)
+    foreach ($w in @('Auto', '*', 'Auto')) {
+        $col = New-Object System.Windows.Controls.ColumnDefinition
+        $col.Width = (New-Object System.Windows.GridLengthConverter).ConvertFromString($w)
+        $grid.ColumnDefinitions.Add($col)
+    }
+    $lead.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 0)
+    $body.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 1)
+    $body.SetValue([System.Windows.FrameworkElement]::MarginProperty, (New-Object System.Windows.Thickness(14, 0, 12, 0)))
+    [void]$grid.Children.Add($lead)
+    [void]$grid.Children.Add($body)
+    if ($trail) {
+        $trail.SetValue([System.Windows.Controls.Grid]::ColumnProperty, 2)
+        [void]$grid.Children.Add($trail)
+    }
+    return $grid
+}
 
 function Write-Log([string]$text) {
-    $log.AppendText($text + [Environment]::NewLine)
-    [System.Windows.Forms.Application]::DoEvents()
+    $ui.Log.AppendText($text + [Environment]::NewLine)
+    $ui.Log.ScrollToEnd()
+    Invoke-UiEvents
+}
+
+function Set-Status([string]$text) {
+    $ui.Status.Text = $text
+    Invoke-UiEvents
 }
 
 function Set-Busy([bool]$busy) {
-    foreach ($b in @($btnScan, $btnInstall, $btnUninstall, $btnClose)) { $b.Enabled = -not $busy }
-    $list.Enabled = -not $busy
-    if ($busy) { $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor }
-    else { $form.Cursor = [System.Windows.Forms.Cursors]::Default }
+    foreach ($b in @($ui.BtnScan, $ui.BtnRemove, $ui.BtnInstall, $ui.BtnClose)) { $b.IsEnabled = -not $busy }
+    foreach ($cb in $CheckBoxes.Values) { $cb.IsEnabled = (-not $busy) -and ($cb.Tag.Installed -eq $false) }
+    if ($busy) { $window.Cursor = [System.Windows.Input.Cursors]::Wait } else { $window.Cursor = $null }
 }
 
 function Update-Scan {
-    $list.Items.Clear()
+    $ui.ComponentRows.Children.Clear()
+    $CheckBoxes.Clear()
+    $first = $true
     foreach ($row in Get-ComponentStatus) {
-        $item = New-Object System.Windows.Forms.ListViewItem($row.Component.Name)
-        [void]$item.SubItems.Add($row.Component.Provider)
-        [void]$item.SubItems.Add($row.Status)
-        [void]$item.SubItems.Add($row.Component.Description)
-        $item.Checked = $row.CheckDefault
-        $item.Tag = $row
-        if ($row.Installed) { $item.ForeColor = [System.Drawing.Color]::DimGray }
-        [void]$list.Items.Add($item)
+        $c = $row.Component
+        if (-not $first) { [void]$ui.ComponentRows.Children.Add((New-RowSeparator)) }
+        $first = $false
+
+        $cb = New-Object System.Windows.Controls.CheckBox
+        $cb.Style = $theme['MacCheckBox']
+        $cb.IsChecked = $row.CheckDefault
+        $cb.IsEnabled = -not $row.Installed
+        $cb.Tag = $row
+        $CheckBoxes[$c.Id] = $cb
+
+        $body = New-Object System.Windows.Controls.StackPanel
+        $title = New-Text $c.Name 'Body'
+        $title.FontWeight = 'SemiBold'
+        [void]$body.Children.Add($title)
+        $desc = New-Text $c.Description 'Caption'
+        $desc.Margin = New-Object System.Windows.Thickness(0, 2, 0, 0)
+        [void]$body.Children.Add($desc)
+        $by = New-Text ("Provided by " + $c.Provider) 'Caption'
+        $by.Foreground = $theme['TextTertiary']
+        [void]$body.Children.Add($by)
+
+        if ($row.Installed) {
+            $pill = New-Pill ($row.Status -replace '^Already installed, version ', 'Installed ' -replace '^Already installed', 'Installed') '#30D158' '#2630D158'
+        } elseif ($row.Status -like 'Found version*') {
+            $pill = New-Pill 'Update needed' '#FF9F0A' '#26FF9F0A'
+            $pill.ToolTip = $row.Status
+        } else {
+            $pill = New-Pill 'Not installed' '#A1A1AA' '#1FFFFFFF'
+        }
+        [void]$ui.ComponentRows.Children.Add((New-Row $cb $body $pill))
     }
-    $conflictBox.Items.Clear()
+
+    $ui.ConflictRows.Children.Clear()
     $conflictList = Get-Conflicts
-    if ($conflictList.Count -eq 0) { [void]$conflictBox.Items.Add('None found.') }
-    foreach ($c in $conflictList) { [void]$conflictBox.Items.Add($c) }
-    Write-Log "Scan finished: $($list.Items.Count) components, $($conflictList.Count) possible conflict(s)."
+    if ($conflictList.Count -eq 0) {
+        [void]$ui.ConflictRows.Children.Add((New-Row (New-TickBadge) (New-Text 'No conflicts found.' 'Body') $null))
+    }
+    $first = $true
+    foreach ($text in $conflictList) {
+        if (-not $first) { [void]$ui.ConflictRows.Children.Add((New-RowSeparator)) }
+        $first = $false
+        [void]$ui.ConflictRows.Children.Add((New-Row (New-Badge '!' '#1C1C1F' '#FF9F0A') (New-Text $text 'Body') $null))
+    }
+
+    $checked = @($CheckBoxes.Values | Where-Object { $_.IsChecked }).Count
+    Set-Status ("{0} to install, {1} possible conflict(s)." -f $checked, $conflictList.Count)
+    Write-Log "Scan finished: $($CheckBoxes.Count) components, $($conflictList.Count) possible conflict(s)."
 }
 
 # Lines made only of winget's progress spinner or progress bar characters are not logged.
 $ProgressBarChars = '[' + [char]0x2580 + '-' + [char]0x259F + ']'
 
 # Runs winget without a console window, keeps the window responsive while it runs, and copies its
-# output to the log.
+# output to the details log.
 function Invoke-Winget([string[]]$arguments) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'winget.exe'
@@ -363,8 +434,8 @@ function Invoke-Winget([string[]]$arguments) {
     $stdout = $p.StandardOutput.ReadToEndAsync()
     $stderr = $p.StandardError.ReadToEndAsync()
     while (-not $p.HasExited) {
-        [System.Windows.Forms.Application]::DoEvents()
-        Start-Sleep -Milliseconds 150
+        Invoke-UiEvents
+        Start-Sleep -Milliseconds 100
     }
     $p.WaitForExit()
     foreach ($line in (($stdout.Result + "`n" + $stderr.Result) -split "`r?`n|`r")) {
@@ -374,26 +445,37 @@ function Invoke-Winget([string[]]$arguments) {
     return $p.ExitCode
 }
 
-function Get-CheckedRows {
-    $rows = @()
-    foreach ($item in $list.Items) { if ($item.Checked) { $rows += $item.Tag } }
-    return $rows
-}
-
 function Get-OneStatus([string]$id) {
     return @(Get-ComponentStatus | Where-Object { $_.Component.Id -eq $id })[0]
 }
 
-$btnScan.Add_Click({
+function Show-Message([string]$text, [bool]$ask) {
+    $buttons = [System.Windows.MessageBoxButton]::OK
+    if ($ask) { $buttons = [System.Windows.MessageBoxButton]::YesNo }
+    return [System.Windows.MessageBox]::Show($window, $text, 'win-macnifier setup', $buttons)
+}
+
+$ui.BtnClose.Add_Click({ $window.Close() })
+$ui.BtnMinimize.Add_Click({ $window.WindowState = 'Minimized' })
+
+$ui.BtnDetails.Add_Click({
+    if ($ui.DetailsCard.Visibility -eq 'Visible') {
+        $ui.DetailsCard.Visibility = 'Collapsed'; $ui.BtnDetails.Content = 'Show'
+    } else {
+        $ui.DetailsCard.Visibility = 'Visible'; $ui.BtnDetails.Content = 'Hide'
+    }
+})
+
+$ui.BtnScan.Add_Click({
     Set-Busy $true
     try { Update-Scan } finally { Set-Busy $false }
 })
 
-$btnInstall.Add_Click({
-    $rows = @(Get-CheckedRows)
-    if ($rows.Count -eq 0) { Write-Log 'Nothing is checked.'; return }
+$ui.BtnInstall.Add_Click({
+    $rows = @($CheckBoxes.Values | Where-Object { $_.IsChecked -and $_.IsEnabled } | ForEach-Object { $_.Tag })
+    if ($rows.Count -eq 0) { Set-Status 'Nothing to install. Check a component first.'; return }
     if (-not (Test-Winget)) {
-        Write-Log 'winget was not found. Install "App Installer" from the Microsoft Store, then scan again.'
+        [void](Show-Message 'winget was not found. Install "App Installer" from the Microsoft Store, then click Scan Again.' $false)
         return
     }
     Set-Busy $true
@@ -401,7 +483,7 @@ $btnInstall.Add_Click({
         $state = Get-State
         foreach ($row in $rows) {
             $c = $row.Component
-            if ($row.Installed) { Write-Log "$($c.Name): already installed, skipped."; continue }
+            Set-Status "Installing $($c.Name)..."
             Write-Log "Installing $($c.Name) with winget ($($c.WingetId))..."
             $code = Invoke-Winget @('install', '--id', $c.WingetId, '--exact', '--source', 'winget',
                 '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
@@ -411,31 +493,28 @@ $btnInstall.Add_Click({
                 Save-State $state
             } else {
                 Write-Log "$($c.Name): installation did not finish (winget exit code $code)."
+                $ui.DetailsCard.Visibility = 'Visible'; $ui.BtnDetails.Content = 'Hide'
             }
         }
         Update-Scan
     } finally { Set-Busy $false }
 })
 
-$btnUninstall.Add_Click({
-    $rows = @(Get-CheckedRows)
-    if ($rows.Count -eq 0) { Write-Log 'Check the components to remove first.'; return }
+# Removes every component that this installer installed itself; tools that were already on the PC stay.
+$ui.BtnRemove.Add_Click({
     $state = Get-State
-    $removable = @($rows | Where-Object { $state.InstalledByUs -contains $_.Component.Id })
-    foreach ($row in $rows) {
-        if ($state.InstalledByUs -notcontains $row.Component.Id) {
-            Write-Log "$($row.Component.Name): not installed by win-macnifier, left untouched."
-        }
+    $removable = @($Components | Where-Object { $state.InstalledByUs -contains $_.Id })
+    if ($removable.Count -eq 0) {
+        [void](Show-Message 'win-macnifier has not installed anything on this PC, so there is nothing to remove. Tools that were here before are never removed.' $false)
+        return
     }
-    if ($removable.Count -eq 0) { return }
-    $names = ($removable | ForEach-Object { $_.Component.Name }) -join ', '
-    $answer = [System.Windows.Forms.MessageBox]::Show("Remove $names from this PC?", 'win-macnifier setup',
-        [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question)
-    if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+    $names = ($removable | ForEach-Object { $_.Name }) -join ', '
+    $answer = Show-Message "Remove what win-macnifier installed ($names)? Tools that were already on this PC are not touched." $true
+    if ($answer -ne [System.Windows.MessageBoxResult]::Yes) { return }
     Set-Busy $true
     try {
-        foreach ($row in $removable) {
-            $c = $row.Component
+        foreach ($c in $removable) {
+            Set-Status "Removing $($c.Name)..."
             Write-Log "Removing $($c.Name)..."
             $code = Invoke-Winget @('uninstall', '--id', $c.WingetId, '--exact', '--silent',
                 '--accept-source-agreements', '--disable-interactivity')
@@ -451,15 +530,24 @@ $btnUninstall.Add_Click({
     } finally { Set-Busy $false }
 })
 
-$btnClose.Add_Click({ $form.Close() })
-
-$form.Add_Shown({
+$window.Add_ContentRendered({
     Set-Busy $true
     try {
         if (-not (Test-Winget)) { Write-Log 'winget was not found. Install "App Installer" from the Microsoft Store.' }
         Write-Log 'Scanning this PC...'
         Update-Scan
     } finally { Set-Busy $false }
+
+    if ($Screenshot) {
+        $script:ShotTimer = New-Object System.Windows.Threading.DispatcherTimer
+        $script:ShotTimer.Interval = [TimeSpan]::FromSeconds(2)
+        $script:ShotTimer.Add_Tick({
+            $script:ShotTimer.Stop()
+            Save-WindowScreenshot $window $Screenshot
+            $window.Close()
+        })
+        $script:ShotTimer.Start()
+    }
 })
 
-[void]$form.ShowDialog()
+[void]$window.ShowDialog()
