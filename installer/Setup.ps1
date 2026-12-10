@@ -289,22 +289,20 @@ function New-Pill([string]$text, [string]$fg, [string]$bg) {
     return $pill
 }
 
-# A small round badge with one character, used in front of notes.
-function New-Badge([string]$char, [string]$fg, [string]$bg) {
+# A small orange round badge with an exclamation mark, drawn as shapes (text glyphs get clipped by font metrics).
+function New-WarningBadge {
     $badge = New-Object System.Windows.Controls.Border
     $badge.Width = 18; $badge.Height = 18
     $badge.CornerRadius = New-Object System.Windows.CornerRadius(9)
-    $badge.Background = New-Brush $bg
+    $badge.Background = New-Brush '#FF9F0A'
     $badge.VerticalAlignment = 'Top'
     $badge.Margin = New-Object System.Windows.Thickness(0, 1, 0, 0)
-    $t = New-Object System.Windows.Controls.TextBlock
-    $t.Text = $char
-    $t.FontSize = 11
-    $t.FontWeight = 'Bold'
-    $t.Foreground = New-Brush $fg
-    $t.HorizontalAlignment = 'Center'
-    $t.VerticalAlignment = 'Center'
-    $badge.Child = $t
+    $mark = New-Object System.Windows.Shapes.Path
+    $mark.Data = [System.Windows.Media.Geometry]::Parse('M9,4.6 L9,10 M9,13.3 L9,13.4')
+    $mark.Stroke = New-Brush '#1C1C1F'
+    $mark.StrokeThickness = 2.2
+    $mark.StrokeStartLineCap = 'Round'; $mark.StrokeEndLineCap = 'Round'
+    $badge.Child = $mark
     return $badge
 }
 
@@ -409,7 +407,7 @@ function Update-Scan {
     foreach ($text in $conflictList) {
         if (-not $first) { [void]$ui.ConflictRows.Children.Add((New-RowSeparator)) }
         $first = $false
-        [void]$ui.ConflictRows.Children.Add((New-Row (New-Badge '!' '#1C1C1F' '#FF9F0A') (New-Text $text 'Body') $null))
+        [void]$ui.ConflictRows.Children.Add((New-Row (New-WarningBadge) (New-Text $text 'Body') $null))
     }
 
     $checked = @($CheckBoxes.Values | Where-Object { $_.IsChecked }).Count
