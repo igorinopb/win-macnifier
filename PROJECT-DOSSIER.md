@@ -53,7 +53,9 @@ open-source tools and original code. Functional changes only; no heavy theming.
 - `installer/SetupWindow.xaml`: installer layout. `installer/Setup.ps1`: scan, checklist, install and uninstall. `-ScanOnly` prints the scan and changes nothing.
 - `.github/workflows/check.yml`: parses every PowerShell script, checks ASCII, runs the scan and the tests,
   validates the AutoHotkey script, installs AutoHotkey for all users on the runner, loads the XAML and
-  uploads a screenshot of the installer window (artifact `installer-screenshot`).
+  uploads a screenshot of the installer window (artifact `installer-screenshot`). The runner is elevated and
+  has winget: AutoHotkey lands in Program Files there even with `--scope user`, so the per-user case cannot
+  be reproduced in CI (checked 2026-12-10; `winget install --force` reinstalls an installed package).
 
 ## Next
 Roadmap in `README.md`. Step 3: control panel (WPF like the installer, not AutoHotkey: AHK cannot draw the
