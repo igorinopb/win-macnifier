@@ -1,0 +1,26 @@
+name: notepad-alt-experiment
+
+# Experiment only: how the real Windows 11 Notepad reacts to Alt-based key sequences.
+on:
+  push:
+    branches: [claude/project-thread-wge5i4]
+  workflow_dispatch:
+
+jobs:
+  notepad:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get AutoHotkey v2
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2*.zip' --dir $env:RUNNER_TEMP
+          $zip = @(Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*.zip')[0].FullName
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
+      - name: Send keys to Notepad
+        shell: powershell
+        run: |
+          .\experiments\xaml-alt\Run-Notepad.ps1 -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe') -WorkDir (Join-Path $env:RUNNER_TEMP 'notepad') -ShortcutsDir (Resolve-Path shortcuts).Path
