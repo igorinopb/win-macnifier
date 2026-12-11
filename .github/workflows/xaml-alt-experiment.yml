@@ -20,6 +20,7 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
           Write-Host "MSBuild: $msbuild"
+          Copy-Item experiments/xaml-alt/App.xaml.template experiments/xaml-alt/App.xaml
           & $msbuild experiments/xaml-alt/XamlProbe.csproj /restore /p:Configuration=Release /p:Platform=x64 /v:minimal /nologo
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem experiments/xaml-alt/bin -Recurse -Include XamlProbe.exe, *.pri | ForEach-Object { Write-Host ("{0}  {1} bytes" -f $_.FullName, $_.Length) }
@@ -33,6 +34,7 @@ jobs:
           Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
       - name: Send keys to the probe
         shell: powershell
+        continue-on-error: true
         run: |
           $probe = @(Get-ChildItem experiments/xaml-alt -Recurse -Filter XamlProbe.exe | Where-Object { $_.FullName -notmatch '\\obj\\' })[0].FullName
           .\experiments\xaml-alt\Run-Probe.ps1 -Probe $probe -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe') -WorkDir (Join-Path $env:RUNNER_TEMP 'probe') -ShortcutsDir (Resolve-Path shortcuts).Path

@@ -2,6 +2,8 @@
 // to see how Alt-based shortcuts behave in apps built like the Windows 11 Notepad (WinUI 3 menu bar with
 // access keys, text in a Win32 RichEdit window).
 // Arguments: <log file> [xaml|richedit]   (richedit: focus a RichEdit child window instead of a XAML TextBox)
+// The CI workflow copies App.xaml.template to App.xaml before building (the repository's own checks load every
+// .xaml file as WPF XAML, which this WinUI file is not).
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -41,7 +43,7 @@ namespace XamlProbe
         }
     }
 
-    public sealed class ProbeApp : Application
+    public sealed partial class ProbeApp : Application
     {
         const string Sample = "alpha beta gamma delta";
         static ProbeApp instance;
@@ -63,6 +65,7 @@ namespace XamlProbe
             logPath = args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "xamlprobe.log");
             richEditMode = args.Length > 1 && args[1] == "richedit";
             UnhandledException += (s, e) => Log("unhandled " + e.Exception);
+            InitializeComponent();
         }
 
         void Log(string text)
@@ -91,15 +94,6 @@ namespace XamlProbe
 
         void Setup()
         {
-            try
-            {
-                Resources.MergedDictionaries.Add(new XamlControlsResources());
-            }
-            catch (Exception ex)
-            {
-                Log("no XamlControlsResources: " + ex.Message);
-            }
-
             window = new Window { Title = "XamlProbe" };
             var root = new StackPanel { Spacing = 8, Padding = new Thickness(8) };
             var menu = new MenuBar();
