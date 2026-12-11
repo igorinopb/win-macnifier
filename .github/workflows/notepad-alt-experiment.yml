@@ -23,4 +23,4 @@ jobs:
       - name: Send keys to Notepad
         shell: powershell
         run: |
-          .\experiments\xaml-alt\Run-Notepad.ps1 -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe') -WorkDir (Join-Path $env:RUNNER_TEMP 'notepad') -ShortcutsDir (Resolve-Path shortcuts).Path
+          .\experiments\xaml-alt\Run-Notepad.ps1 -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe') -WorkDir (Join-Path $env:RUNNER_TEMP 'notepad') -ShortcutsDir (Resolve-Path shortcuts).Path -Only 'ahk-*'

@@ -152,10 +152,17 @@ function Invoke-Notepad([string]$Group, [string]$Test, [string]$Sequence, [switc
     $after = Get-NotepadState
     if ($Shot) { Save-NotepadShot ("notepad-$Group-$Test") }
     $menu = $after.Focus -match 'MenuBarItem|MenuItem'
+    $alive = ''
+    if ($script:CurrentAhk) { $script:CurrentAhk.Refresh(); $alive = -not $script:CurrentAhk.HasExited }
     $Results.Add([pscustomobject]@{
         Group = $Group; Test = $Test; FocusBefore = ($before.Focus -replace ' ".*$', ''); Caret = $after.Caret; SelLen = $after.SelLen
-        Menu = $menu; Text = $(if ($after.Text -ne $Sample) { $after.Text } else { '' }); Focus = $after.Focus
+        Menu = $menu; AhkAlive = $alive; Text = $(if ($after.Text -ne $Sample) { $after.Text } else { '' }); Focus = $after.Focus
     })
+    if ($script:CurrentAhkLog -and (Test-Path $script:CurrentAhkLog)) {
+        Write-Host "  [$Group $Test] script log:"
+        Get-Content $script:CurrentAhkLog | ForEach-Object { Write-Host "    $_" }
+        Clear-Content $script:CurrentAhkLog
+    }
 }
 
 function Show-Results([string]$Title) {
@@ -164,10 +171,14 @@ function Show-Results([string]$Title) {
     $Results.Clear()
 }
 
+$script:CurrentAhk = $null
+$script:CurrentAhkLog = $null
 function Start-Ahk([string]$ScriptPath) {
     $ahk = Start-Process -FilePath $AhkExe -ArgumentList ('"' + $ScriptPath + '"') -PassThru
     Start-Sleep -Milliseconds 1500
     if ($ahk.HasExited) { Write-Host "AutoHotkey exited early for $ScriptPath (exit $($ahk.ExitCode))"; return $null }
+    $script:CurrentAhk = $ahk
+    $script:CurrentAhkLog = Join-Path (Split-Path $ScriptPath) 'hotkeys.log'
     return $ahk
 }
 
@@ -203,40 +214,58 @@ $Header = @'
 Persistent
 SendMode "Input"
 A_MenuMaskKey := "vkE8"
+Log(text) {
+    FileAppend(A_TickCount " " text " (alt " GetKeyState("Alt") " ctrl " GetKeyState("Ctrl") " shift " GetKeyState("Shift") ")`n", A_ScriptDir "\hotkeys.log")
+}
+OnError((e, mode) => (Log("error: " e.Message " line " e.Line), 1))
 '@
 $Variants = [ordered]@{
     'today' = @'
 $!Left:: {
+    Log("fire Alt+Left")
     Send "^{Left}"
     Send "{Blind}{LAlt down}"
+    Log("done Alt+Left")
 }
 $!+Left:: {
+    Log("fire Alt+Shift+Left")
     Send "^+{Left}"
     Send "{Blind}{LAlt down}"
 }
 $!Backspace:: {
+    Log("fire Alt+Backspace")
     Send "^{Backspace}"
     Send "{Blind}{LAlt down}"
 }
-$!c::Send "{U+00E7}"
+$!c:: {
+    Log("fire Alt+c")
+    Send "{U+00E7}"
+}
 '@
     'mask-first' = @'
 $!Left:: {
+    Log("fire Alt+Left")
     Send "{Blind}{vkE8}"
     Send "^{Left}"
     Send "{Blind}{LAlt down}"
+    Log("done Alt+Left")
 }
 $!+Left:: {
+    Log("fire Alt+Shift+Left")
     Send "{Blind}{vkE8}"
     Send "^+{Left}"
     Send "{Blind}{LAlt down}"
 }
 $!Backspace:: {
+    Log("fire Alt+Backspace")
     Send "{Blind}{vkE8}"
     Send "^{Backspace}"
     Send "{Blind}{LAlt down}"
 }
-$!c::Send "{U+00E7}"
+$!c:: {
+    Log("fire Alt+c")
+    Send "{U+00E7}"
+}
 '@
 }
 $AhkTests = [ordered]@{
