@@ -1,6 +1,6 @@
 # Project dossier
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 Short handoff for contributors and coding agents. Read `CLAUDE.md` first.
 
@@ -46,6 +46,12 @@ open-source tools and original code. Functional changes only; no heavy theming.
 - 2026-12-10 Defaults added: Alt+C / Alt+Shift+C type c / C with cedilla (Mac Option+C). Win+Shift+S sends
   Alt+Shift+S for the user's own screenshot app; off by default (it replaces the Snipping Tool key), turned on
   by the PowerToys move when the user had that remap.
+- 2026-12-11 Alt shortcuts that send other keys (Alt+Left -> Ctrl+Left, Alt+Backspace, ...) first press the
+  unassigned key vkE8 (`MaskAlt` in the script). Windows 11 Notepad (WinUI) takes "Alt down, Ctrl down, Alt up",
+  which is what `Send "^{Left}"` produces, for a lone Alt tap: it selects its menu bar and shows the access-key
+  letters, and the arrow goes to the menu instead of the text. For it a pressed Ctrl does not count as another
+  key, but a non-modifier key pressed before the Ctrl does (found by sending key sequences to the real Notepad on
+  a CI machine). Alt+C and Alt+Shift+Left were not affected. Other masks (vkFF, F24, a Ctrl tap) work the same.
 
 ## Layout
 - `Install.cmd`: entry point.
@@ -56,6 +62,10 @@ open-source tools and original code. Functional changes only; no heavy theming.
 - `installer/Components.ps1`: components, scan, conflicts, install/remove/fix/restore logic (no UI).
 - `tests/Test-Components.ps1`: logic tests on temporary files, plus the real script's `--check` (CI).
   `tests/Test-InstallShortcuts.ps1`: installs, runs and removes the shortcuts for real (CI machine only).
+  `tests/Test-NotepadAlt.ps1`: installs Windows 11 Notepad (winget, Store source; skipped if that fails), starts
+  the real script and checks Alt+Left, Alt+Shift+Left, Alt+Backspace and Alt+C reach the text and Notepad's menu
+  bar stays unselected (workflow `notepad.yml`, only when `shortcuts/` changes; a lone Alt tap is the control).
+  The keys are software input, so AutoHotkey does not restore a held Alt: repeated presses are not covered.
 - `ui/`: shared theme (`Theme.xaml`), window helpers and `Show-MacDialog` (`Glass.ps1`), dialog layout
   (`Dialog.xaml`). `assets/`: app icon.
 - `installer/SetupWindow.xaml`: installer layout. `installer/Setup.ps1`: scan, checklist, install and uninstall. `-ScanOnly` prints the scan and changes nothing.

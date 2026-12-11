@@ -1,0 +1,36 @@
+name: notepad
+
+# The Alt shortcuts in the real Windows 11 Notepad (a WinUI app that shows its access-key letters when it takes
+# Alt for a lone tap). Separate from `check` because it installs Notepad from the Store source, which takes minutes.
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'shortcuts/**'
+      - 'tests/Test-NotepadAlt.ps1'
+      - '.github/workflows/notepad.yml'
+  pull_request:
+    paths:
+      - 'shortcuts/**'
+      - 'tests/Test-NotepadAlt.ps1'
+      - '.github/workflows/notepad.yml'
+  workflow_dispatch:
+
+jobs:
+  alt-shortcuts:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get AutoHotkey v2 (portable copy)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2*.zip' --dir $env:RUNNER_TEMP
+          $zip = @(Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*.zip')[0].FullName
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
+      - name: Alt shortcuts in Windows 11 Notepad
+        shell: powershell
+        run: |
+          .\tests\Test-NotepadAlt.ps1 -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe') -ShortcutsDir (Resolve-Path shortcuts).Path
