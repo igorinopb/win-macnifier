@@ -29,6 +29,21 @@ public static class Kb
     [DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr hwnd, bool altTab);
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int max);
+    public static string Down()
+    {
+        string result = "";
+        foreach (int vk in new int[] { 0xA4, 0xA5, 0xA2, 0xA3, 0xA0, 0xA1, 0x5B, 0x5C })
+            if ((GetAsyncKeyState(vk) & 0x8000) != 0) result += vk.ToString("X2") + " ";
+        return result.Trim();
+    }
+    public static string Foreground()
+    {
+        System.Text.StringBuilder text = new System.Text.StringBuilder(200);
+        GetWindowText(GetForegroundWindow(), text, 200);
+        return text.ToString();
+    }
 
     public static uint Key(int vk, bool up)
     {
@@ -134,8 +149,10 @@ $Sample = 'alpha beta gamma delta'
 
 function Invoke-Notepad([string]$Group, [string]$Test, [string]$Sequence, [switch]$Shot) {
     if ($Only -and $Group -notlike $Only) { return }
+    $keysAtStart = [Kb]::Down()
     [Kb]::SwitchToThisWindow($NotepadWindow, $true)
     Start-Sleep -Milliseconds 300
+    $foregroundAtStart = [Kb]::Foreground()
     $doc = Get-NotepadDocument
     if ($doc) { try { $doc.SetFocus() } catch { } }
     Start-Sleep -Milliseconds 200
@@ -149,6 +166,8 @@ function Invoke-Notepad([string]$Group, [string]$Test, [string]$Sequence, [switc
     $before = Get-NotepadState
     Send-Sequence $Sequence
     Start-Sleep -Milliseconds 700
+    $keysAtEnd = [Kb]::Down()
+    $foregroundAtEnd = [Kb]::Foreground()
     $after = Get-NotepadState
     if ($Shot) { Save-NotepadShot ("notepad-$Group-$Test") }
     $menu = $after.Focus -match 'MenuBarItem|MenuItem'
@@ -156,7 +175,7 @@ function Invoke-Notepad([string]$Group, [string]$Test, [string]$Sequence, [switc
     if ($script:CurrentAhk) { $script:CurrentAhk.Refresh(); $alive = -not $script:CurrentAhk.HasExited }
     $Results.Add([pscustomobject]@{
         Group = $Group; Test = $Test; FocusBefore = ($before.Focus -replace ' ".*$', ''); Caret = $after.Caret; SelLen = $after.SelLen
-        Menu = $menu; AhkAlive = $alive; Text = $(if ($after.Text -ne $Sample) { $after.Text } else { '' }); Focus = $after.Focus
+        Menu = $menu; AhkAlive = $alive; KeysStart = $keysAtStart; KeysEnd = $keysAtEnd; Foreground = $foregroundAtEnd; CaretBefore = $before.Caret; Text = $(if ($after.Text -ne $Sample) { $after.Text } else { '' }); Focus = $after.Focus
     })
     if ($script:CurrentAhkLog -and (Test-Path $script:CurrentAhkLog)) {
         Write-Host "  [$Group $Test] script log:"
