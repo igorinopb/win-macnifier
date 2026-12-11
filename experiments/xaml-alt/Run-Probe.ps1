@@ -69,16 +69,20 @@ function Invoke-Probe([string]$Mode, [string]$Variant, [string]$Test, [string]$S
         Start-Sleep -Milliseconds 100
     }
     Start-Sleep -Milliseconds 400
-    $p.Refresh()
-    $foreground = ([Kb]::GetForegroundWindow() -eq $p.MainWindowHandle)
-    if (-not $foreground -and $p.MainWindowHandle -ne [IntPtr]::Zero) {
-        [Kb]::SwitchToThisWindow($p.MainWindowHandle, $true)
-        Start-Sleep -Milliseconds 400
-        $foreground = ([Kb]::GetForegroundWindow() -eq $p.MainWindowHandle)
+    $foreground = $false
+    if (-not $p.HasExited) {
+        $p.Refresh()
+        $window = $p.MainWindowHandle
+        $foreground = ([Kb]::GetForegroundWindow() -eq $window)
+        if (-not $foreground -and $window -ne [IntPtr]::Zero) {
+            [Kb]::SwitchToThisWindow($window, $true)
+            Start-Sleep -Milliseconds 400
+            $foreground = ([Kb]::GetForegroundWindow() -eq $window)
+        }
     }
-    if ($ready) { Send-Sequence $Sequence }
+    if ($ready -and -not $p.HasExited) { Send-Sequence $Sequence }
     Start-Sleep -Milliseconds 800
-    if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+    if ($p.HasExited) { Write-Host "The probe exited by itself (exit code $($p.ExitCode))" } else { Stop-Process -Id $p.Id -Force }
     Start-Sleep -Milliseconds 200
 
     $lines = @()
@@ -110,6 +114,27 @@ function Invoke-Probe([string]$Mode, [string]$Variant, [string]$Test, [string]$S
 
 Write-Host 'Windows Notepad packages on this machine:'
 Get-AppxPackage -AllUsers -Name '*Notepad*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.Name) $($_.Version)" }
+
+# Smoke test: the probe must start and say it is ready, otherwise print why and stop.
+$smokeLog = Join-Path $WorkDir 'smoke.log'
+$smoke = Start-Process -FilePath $Probe -ArgumentList ('"' + $smokeLog + '"'), 'xaml' -PassThru
+$deadline = (Get-Date).AddSeconds(60)
+$smokeReady = $false
+while ((Get-Date) -lt $deadline -and -not $smoke.HasExited) {
+    if ((Test-Path $smokeLog) -and (Select-String -Path $smokeLog -Pattern ' ready ' -SimpleMatch -Quiet)) { $smokeReady = $true; break }
+    Start-Sleep -Milliseconds 200
+}
+Start-Sleep -Milliseconds 500
+if ($smoke.HasExited) { Write-Host "Smoke test: the probe exited with code $($smoke.ExitCode)" } else { Stop-Process -Id $smoke.Id -Force }
+Write-Host '--- smoke log'
+if (Test-Path $smokeLog) { Get-Content $smokeLog | ForEach-Object { Write-Host $_ } } else { Write-Host '(no log written)' }
+if (-not $smokeReady) {
+    Write-Host '--- recent application errors'
+    Get-WinEvent -LogName Application -MaxEvents 30 -ErrorAction SilentlyContinue |
+        Where-Object { $_.ProviderName -in 'Application Error', '.NET Runtime', 'Windows Error Reporting', 'SideBySide' } |
+        Select-Object -First 6 | ForEach-Object { Write-Host "[$($_.ProviderName)] $($_.Message)"; Write-Host '' }
+    exit 1
+}
 
 $Modes = 'xaml', 'richedit'
 

@@ -17,15 +17,27 @@ namespace XamlProbe
     public static class Program
     {
         [STAThread]
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
-            WinRT.ComWrappersSupport.InitializeComWrappers();
-            Application.Start(p =>
+            string log = args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "xamlprobe.log");
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => File.AppendAllText(log, "crash " + e.ExceptionObject + Environment.NewLine);
+            try
             {
-                var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-                SynchronizationContext.SetSynchronizationContext(context);
-                _ = new ProbeApp(args);
-            });
+                File.AppendAllText(log, "start" + Environment.NewLine);
+                WinRT.ComWrappersSupport.InitializeComWrappers();
+                Application.Start(p =>
+                {
+                    var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
+                    SynchronizationContext.SetSynchronizationContext(context);
+                    _ = new ProbeApp(args);
+                });
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                File.AppendAllText(log, "failed " + ex + Environment.NewLine);
+                return 3;
+            }
         }
     }
 
@@ -65,6 +77,19 @@ namespace XamlProbe
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
+        {
+            Log("launched");
+            try
+            {
+                Setup();
+            }
+            catch (Exception ex)
+            {
+                Log("setup failed " + ex);
+            }
+        }
+
+        void Setup()
         {
             try
             {
