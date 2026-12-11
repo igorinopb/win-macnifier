@@ -102,13 +102,15 @@ function Get-NotepadState {
     if (-not $doc) { return [pscustomobject]@{ Caret = -1; Text = ''; Focus = 'no document' } }
     $tp = $doc.GetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern)
     $caret = -1
+    $selLen = 0
     $selection = $tp.GetSelection()
     if ($selection.Length -gt 0) {
         $range = $tp.DocumentRange.Clone()
         $range.MoveEndpointByRange([System.Windows.Automation.Text.TextPatternRangeEndpoint]::End, $selection[0], [System.Windows.Automation.Text.TextPatternRangeEndpoint]::Start)
         $caret = $range.GetText(-1).Length
+        $selLen = $selection[0].GetText(-1).Length
     }
-    return [pscustomobject]@{ Caret = $caret; Text = $tp.DocumentRange.GetText(-1).TrimEnd("`r", "`n"); Focus = (Get-FocusName) }
+    return [pscustomobject]@{ Caret = $caret; SelLen = $selLen; Text = $tp.DocumentRange.GetText(-1).TrimEnd("`r", "`n"); Focus = (Get-FocusName) }
 }
 
 function Save-NotepadShot([string]$Name) {
@@ -151,7 +153,7 @@ function Invoke-Notepad([string]$Group, [string]$Test, [string]$Sequence, [switc
     if ($Shot) { Save-NotepadShot ("notepad-$Group-$Test") }
     $menu = $after.Focus -match 'MenuBarItem|MenuItem'
     $Results.Add([pscustomobject]@{
-        Group = $Group; Test = $Test; FocusBefore = ($before.Focus -replace ' ".*$', ''); Caret = $after.Caret
+        Group = $Group; Test = $Test; FocusBefore = ($before.Focus -replace ' ".*$', ''); Caret = $after.Caret; SelLen = $after.SelLen
         Menu = $menu; Text = $(if ($after.Text -ne $Sample) { $after.Text } else { '' }); Focus = $after.Focus
     })
 }
@@ -174,26 +176,83 @@ Save-NotepadShot 'notepad-start'
 # Raw sequences, no AutoHotkey. Left alt A, left ctrl C, left shift S, Left arrow L, xNN other virtual keys.
 # Caret: 22 = did not move, 17 = moved one word, 21 = moved one letter.
 $Raw = [ordered]@{
-    'r01-alt-tap'            = 'A+ A-'
-    'r02-alt-E8-alt'         = 'A+ xE8+ xE8- A-'
-    'r03-alt-FF-alt'         = 'A+ xFF+ xFF- A-'
-    'r04-alt-ctrl-alt'       = 'A+ C+ C- A-'
-    'r05-alt-shift-alt'      = 'A+ S+ S- A-'
-    'r06-alt-F24-alt'        = 'A+ x87+ x87- A-'
-    'r07-alt-FC-alt'         = 'A+ xFC+ xFC- A-'
-    'r08-alt-88-alt'         = 'A+ x88+ x88- A-'
-    'r09-alt-97-alt'         = 'A+ x97+ x97- A-'
-    'r10-alt-D8-alt'         = 'A+ xD8+ xD8- A-'
-    'r11-alt-E8held-alt'     = 'A+ xE8+ A- xE8-'
-    'r12-cA-alt-up'          = 'A+ C+ A- L+ L- C-'
-    'r13-cA-alt-up-lone'     = 'A+ C+ A- L+ L- C- A-'
-    'r14-cA-E8-alt-up'       = 'A+ C+ A- L+ L- C- xE8+ xE8- A-'
-    'r15-cA-restore-E8'      = 'A+ C+ A- L+ L- C- A+ xE8+ xE8- A-'
-    'r16-cA-restore-plain'   = 'A+ C+ A- L+ L- C- A+ A-'
-    'r17-cA-restore-then-c'  = 'A+ C+ A- L+ L- A+ C- A-'
-    'r18-dummy-then-ctrl'    = 'A+ xFF+ xFF- A- C+ L+ L- C-'
-    'r19-dummy-then-ctrl-E8' = 'A+ xFF+ xFF- A- C+ L+ L- C- xFF+ xFF-'
-    'r20-ctrl-left'          = 'C+ L+ L- C-'
+    'r01-alt-tap'              = 'A+ A-'
+    'r12-ctrl-down-alt-up'     = 'A+ C+ A- L+ L- C-'
+    'r18-dummy-then-ctrl'      = 'A+ xFF+ xFF- A- C+ L+ L- C-'
+    'r21-E8-then-ctrl-altup'   = 'A+ xE8+ xE8- C+ A- L+ L- C-'
+    'r22-r21-restore-E8-up'    = 'A+ xE8+ xE8- C+ A- L+ L- C- A+ xE8+ xE8- A-'
+    'r23-r21-stray-E8-altup'   = 'A+ xE8+ xE8- C+ A- L+ L- C- xE8+ xE8- A-'
+    'r24-r21-stray-altup'      = 'A+ xE8+ xE8- C+ A- L+ L- C- A-'
+    'r25-ctrl-E8-altup'        = 'A+ C+ xE8+ xE8- A- L+ L- C-'
+    'r26-r21-restore-early'    = 'A+ xE8+ xE8- C+ A- L+ L- A+ C- xE8+ xE8- A-'
+    'r27-shift-variant'        = 'A+ S+ xE8+ xE8- C+ A- L+ L- C- A+ S- xE8+ xE8- A-'
+    'r28-FF-mask-physical'     = 'A+ xFF+ xFF- C+ A- L+ L- C- A+ xFF+ xFF- A-'
+    'r29-ctrl-tap-mask'        = 'A+ C+ C- C+ A- L+ L- C- A+ C+ C- A-'
+    'r30-physical-as-today'    = 'A+ C+ A- L+ L- C- A+ xE8+ xE8- A-'
 }
 foreach ($name in $Raw.Keys) { Invoke-Notepad 'raw' $name $Raw[$name] }
-Show-Results 'RAW SEQUENCES (no AutoHotkey)'
+Show-Results 'RAW SEQUENCES (no AutoHotkey). Caret 22 = did not move, 17 = one word left.'
+
+# AutoHotkey scripts. Alt is sent by this test as an injected key, which AutoHotkey does not restore after a Send
+# the way it does for a physically held key, so every script restores it by hand to give the app the same
+# sequence a real keyboard would.
+$Header = @'
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#UseHook true
+Persistent
+SendMode "Input"
+A_MenuMaskKey := "vkE8"
+'@
+$Variants = [ordered]@{
+    'today' = @'
+$!Left:: {
+    Send "^{Left}"
+    Send "{Blind}{LAlt down}"
+}
+$!+Left:: {
+    Send "^+{Left}"
+    Send "{Blind}{LAlt down}"
+}
+$!Backspace:: {
+    Send "^{Backspace}"
+    Send "{Blind}{LAlt down}"
+}
+$!c::Send "{U+00E7}"
+'@
+    'mask-first' = @'
+$!Left:: {
+    Send "{Blind}{vkE8}"
+    Send "^{Left}"
+    Send "{Blind}{LAlt down}"
+}
+$!+Left:: {
+    Send "{Blind}{vkE8}"
+    Send "^+{Left}"
+    Send "{Blind}{LAlt down}"
+}
+$!Backspace:: {
+    Send "{Blind}{vkE8}"
+    Send "^{Backspace}"
+    Send "{Blind}{LAlt down}"
+}
+$!c::Send "{U+00E7}"
+'@
+}
+$AhkTests = [ordered]@{
+    'alt-left'       = 'A+ L+ L- A-'
+    'alt-left-x2'    = 'A+ L+ L- L+ L- A-'
+    'alt-shift-left' = 'A+ S+ L+ L- S- A-'
+    'alt-backspace'  = 'A+ x08+ x08- A-'
+    'alt-c'          = 'A+ K+ K- A-'
+}
+foreach ($name in $Variants.Keys) {
+    $file = Join-Path $WorkDir "variant-$name.ahk"
+    [System.IO.File]::WriteAllText($file, $Header + "`r`n" + $Variants[$name] + "`r`n", [System.Text.Encoding]::ASCII)
+    $ahk = Start-Ahk $file
+    if (-not $ahk) { continue }
+    foreach ($test in $AhkTests.Keys) { Invoke-Notepad ("ahk-" + $name) $test $AhkTests[$test] -Shot:($test -eq 'alt-left') }
+    Stop-Process -Id $ahk.Id -Force
+    Start-Sleep -Milliseconds 300
+}
+Show-Results 'AUTOHOTKEY SCRIPTS (Alt restored by hand). Caret 22 = did not move, 17 = one word, 11 = two words.'
