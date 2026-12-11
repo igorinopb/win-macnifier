@@ -1,0 +1,34 @@
+name: xaml-alt-experiment
+
+# Experiment only: how Alt-based shortcuts behave in a WinUI 3 app like the Windows 11 Notepad.
+on:
+  push:
+    branches: [claude/project-thread-wge5i4]
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the WinUI 3 probe
+        shell: pwsh
+        run: |
+          dotnet --list-sdks
+          dotnet build experiments/xaml-alt/XamlProbe.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem experiments/xaml-alt -Recurse -Filter XamlProbe.exe | ForEach-Object { Write-Host $_.FullName }
+      - name: Get AutoHotkey v2
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo AutoHotkey/AutoHotkey --pattern 'AutoHotkey_2*.zip' --dir $env:RUNNER_TEMP
+          $zip = @(Get-ChildItem $env:RUNNER_TEMP -Filter 'AutoHotkey_2*.zip')[0].FullName
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'ahk')
+      - name: Send keys to the probe
+        shell: powershell
+        run: |
+          $probe = @(Get-ChildItem experiments/xaml-alt -Recurse -Filter XamlProbe.exe | Where-Object { $_.FullName -notmatch '\\obj\\' })[0].FullName
+          .\experiments\xaml-alt\Run-Probe.ps1 -Probe $probe -AhkExe (Join-Path $env:RUNNER_TEMP 'ahk\AutoHotkey64.exe') -WorkDir (Join-Path $env:RUNNER_TEMP 'probe') -ShortcutsDir (Resolve-Path shortcuts).Path
