@@ -259,53 +259,6 @@ $!c:: {
     Send "{U+00E7}"
 }
 '@
-    'mask-first' = @'
-$!Left:: {
-    Log("fire Alt+Left")
-    Send "{Blind}{vkE8}"
-    Send "^{Left}"
-}
-$!+Left:: {
-    Log("fire Alt+Shift+Left")
-    Send "{Blind}{vkE8}"
-    Send "^+{Left}"
-}
-$!Backspace:: {
-    Log("fire Alt+Backspace")
-    Send "{Blind}{vkE8}"
-    Send "^{Backspace}"
-}
-$!c:: {
-    Log("fire Alt+c")
-    Send "{Blind}{vkE8}"
-    Send "{U+00E7}"
-}
-'@
-    'mask-first-restore' = @'
-$!Left:: {
-    Log("fire Alt+Left")
-    Send "{Blind}{vkE8}"
-    Send "^{Left}"
-    Send "{Blind}{LAlt down}"
-}
-$!+Left:: {
-    Log("fire Alt+Shift+Left")
-    Send "{Blind}{vkE8}"
-    Send "^+{Left}"
-    Send "{Blind}{LAlt down}"
-}
-$!Backspace:: {
-    Log("fire Alt+Backspace")
-    Send "{Blind}{vkE8}"
-    Send "^{Backspace}"
-    Send "{Blind}{LAlt down}"
-}
-$!c:: {
-    Log("fire Alt+c")
-    Send "{Blind}{vkE8}"
-    Send "{U+00E7}"
-}
-'@
 }
 $AhkTests = [ordered]@{
     'alt-left-1'     = 'A+ L+ L- A-'
@@ -323,5 +276,13 @@ foreach ($name in $Variants.Keys) {
     foreach ($test in $AhkTests.Keys) { Invoke-Notepad ("ahk-" + $name) $test $AhkTests[$test] -Shot:($test -in 'alt-left-2', 'alt-shift-left') }
     Stop-Process -Id $ahk.Id -Force
     Start-Sleep -Milliseconds 300
+}
+# The real win-macnifier script, from the shortcuts folder of this checkout.
+$realDir = Join-Path $WorkDir 'real'
+Copy-Item -Path $ShortcutsDir -Destination $realDir -Recurse -Force
+$ahk = Start-Ahk (Join-Path $realDir 'win-macnifier-shortcuts.ahk')
+if ($ahk) {
+    foreach ($test in $AhkTests.Keys) { Invoke-Notepad 'ahk-real' $test $AhkTests[$test] -Shot:($test -in 'alt-left-1', 'alt-shift-left') }
+    Stop-Process -Id $ahk.Id -Force
 }
 Show-Results 'AUTOHOTKEY SCRIPTS. Caret 22 = did not move, 17 = one word, 11 = two words; backspace removes a word (text shorter).'

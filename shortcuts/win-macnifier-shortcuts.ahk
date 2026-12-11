@@ -195,9 +195,9 @@ MakeAction(action, keysToSend, text) {
         case "send":
             if keysToSend = ""
                 throw ValueError("nothing to send")
-            return (*) => Send(keysToSend)
+            return (*) => SendShortcut(keysToSend)
         case "text":
-            return (*) => SendText(text)
+            return (*) => SendShortcutText(text)
         case "none":
             return (*) => 0
         case "clipboard-history":
@@ -209,6 +209,25 @@ MakeAction(action, keysToSend, text) {
         default:
             throw ValueError("unknown action: " action)
     }
+}
+
+SendShortcut(keys) {
+    MaskAlt()
+    Send(keys)
+}
+
+SendShortcutText(text) {
+    MaskAlt()
+    SendText(text)
+}
+
+; An Alt shortcut that sends other keys (Alt+Left sends Ctrl+Left) lets go of Alt while Ctrl is down. Windows 11
+; Notepad and other WinUI apps take that for a lone Alt tap: they select their menu bar and show the access-key
+; letters, so the arrow never reaches the text. A key that is not a modifier, pressed while only Alt is down,
+; tells them Alt is being used as a modifier. vkE8 is unassigned (it is also the menu mask key set at the top).
+MaskAlt() {
+    if GetKeyState("Alt")
+        Send("{Blind}{vkE8}")
 }
 
 MakeKeyDown(target) {
