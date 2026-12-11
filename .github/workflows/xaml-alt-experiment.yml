@@ -15,10 +15,14 @@ jobs:
       - name: Build the WinUI 3 probe
         shell: pwsh
         run: |
-          dotnet --list-sdks
-          dotnet build experiments/xaml-alt/XamlProbe.csproj -c Release
+          # Visual Studio's MSBuild: it merges the WinUI theme resources into the app's .pri file, which
+          # 'dotnet build' did not do (the window failed with: Cannot locate resource ... themeresources.xaml).
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          Write-Host "MSBuild: $msbuild"
+          & $msbuild experiments/xaml-alt/XamlProbe.csproj /restore /p:Configuration=Release /p:Platform=x64 /v:minimal /nologo
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Get-ChildItem experiments/xaml-alt -Recurse -Filter XamlProbe.exe | ForEach-Object { Write-Host $_.FullName }
+          Get-ChildItem experiments/xaml-alt/bin -Recurse -Include XamlProbe.exe, *.pri | ForEach-Object { Write-Host ("{0}  {1} bytes" -f $_.FullName, $_.Length) }
       - name: Get AutoHotkey v2
         shell: pwsh
         env:
