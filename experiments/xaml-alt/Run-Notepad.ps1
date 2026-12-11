@@ -186,7 +186,9 @@ function Invoke-Notepad([string]$Group, [string]$Test, [string]$Sequence, [switc
 
 function Show-Results([string]$Title) {
     Write-Host $Title
-    $Results | Format-Table -AutoSize | Out-String -Width 250 | Write-Host
+    foreach ($r in $Results) {
+        Write-Host ('{0,-16} {1,-15} before {2,2}  caret {3,2} sel {4}  menu {5,-5} ahk {6,-5}  keys [{7}] [{8}]  {9}  | {10}' -f $r.Group, $r.Test, $r.CaretBefore, $r.Caret, $r.SelLen, $r.Menu, $r.AhkAlive, $r.KeysStart, $r.KeysEnd, $r.Text, $r.Focus)
+    }
     $Results.Clear()
 }
 
@@ -239,22 +241,18 @@ Log(text) {
 OnError((e, mode) => (Log("error: " e.Message " line " e.Line), 1))
 '@
 $Variants = [ordered]@{
-    'today' = @'
+    'plain' = @'
 $!Left:: {
     Log("fire Alt+Left")
     Send "^{Left}"
-    Send "{Blind}{LAlt down}"
-    Log("done Alt+Left")
 }
 $!+Left:: {
     Log("fire Alt+Shift+Left")
     Send "^+{Left}"
-    Send "{Blind}{LAlt down}"
 }
 $!Backspace:: {
     Log("fire Alt+Backspace")
     Send "^{Backspace}"
-    Send "{Blind}{LAlt down}"
 }
 $!c:: {
     Log("fire Alt+c")
@@ -266,8 +264,29 @@ $!Left:: {
     Log("fire Alt+Left")
     Send "{Blind}{vkE8}"
     Send "^{Left}"
+}
+$!+Left:: {
+    Log("fire Alt+Shift+Left")
+    Send "{Blind}{vkE8}"
+    Send "^+{Left}"
+}
+$!Backspace:: {
+    Log("fire Alt+Backspace")
+    Send "{Blind}{vkE8}"
+    Send "^{Backspace}"
+}
+$!c:: {
+    Log("fire Alt+c")
+    Send "{Blind}{vkE8}"
+    Send "{U+00E7}"
+}
+'@
+    'mask-first-restore' = @'
+$!Left:: {
+    Log("fire Alt+Left")
+    Send "{Blind}{vkE8}"
+    Send "^{Left}"
     Send "{Blind}{LAlt down}"
-    Log("done Alt+Left")
 }
 $!+Left:: {
     Log("fire Alt+Shift+Left")
@@ -283,24 +302,26 @@ $!Backspace:: {
 }
 $!c:: {
     Log("fire Alt+c")
+    Send "{Blind}{vkE8}"
     Send "{U+00E7}"
 }
 '@
 }
 $AhkTests = [ordered]@{
-    'alt-left'       = 'A+ L+ L- A-'
-    'alt-left-x2'    = 'A+ L+ L- L+ L- A-'
-    'alt-shift-left' = 'A+ S+ L+ L- S- A-'
-    'alt-backspace'  = 'A+ x08+ x08- A-'
+    'alt-left-1'     = 'A+ L+ L- A-'
     'alt-c'          = 'A+ K+ K- A-'
+    'alt-left-2'     = 'A+ L+ L- A-'
+    'alt-backspace'  = 'A+ x08+ x08- A-'
+    'alt-shift-left' = 'A+ S+ L+ L- S- A-'
+    'alt-left-x2'    = 'A+ L+ L- L+ L- A-'
 }
 foreach ($name in $Variants.Keys) {
     $file = Join-Path $WorkDir "variant-$name.ahk"
     [System.IO.File]::WriteAllText($file, $Header + "`r`n" + $Variants[$name] + "`r`n", [System.Text.Encoding]::ASCII)
     $ahk = Start-Ahk $file
     if (-not $ahk) { continue }
-    foreach ($test in $AhkTests.Keys) { Invoke-Notepad ("ahk-" + $name) $test $AhkTests[$test] -Shot:($test -eq 'alt-left') }
+    foreach ($test in $AhkTests.Keys) { Invoke-Notepad ("ahk-" + $name) $test $AhkTests[$test] -Shot:($test -in 'alt-left-2', 'alt-shift-left') }
     Stop-Process -Id $ahk.Id -Force
     Start-Sleep -Milliseconds 300
 }
-Show-Results 'AUTOHOTKEY SCRIPTS (Alt restored by hand). Caret 22 = did not move, 17 = one word, 11 = two words.'
+Show-Results 'AUTOHOTKEY SCRIPTS. Caret 22 = did not move, 17 = one word, 11 = two words; backspace removes a word (text shorter).'
