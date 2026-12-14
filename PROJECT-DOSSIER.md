@@ -56,6 +56,10 @@ open-source tools and original code. Functional changes only; no heavy theming.
   letters, and the arrow goes to the menu instead of the text. For it a pressed Ctrl does not count as another
   key, but a non-modifier key pressed before the Ctrl does (found by sending key sequences to the real Notepad on
   a CI machine). Alt+C and Alt+Shift+Left were not affected. Other masks (vkFF, F24, a Ctrl tap) work the same.
+- 2026-12-14 Stuck-modifier guard in the shortcuts script: 150 ms after any real modifier is released, every
+  second (two checks in a row) and on exit, it releases any Win/Ctrl/Alt/Shift that Windows sees as held but
+  nobody physically holds (key-remap targets and the Win+Tab switcher's Alt are exempt). Note: a Win key that
+  does nothing while typing works is usually the keyboard's own Win lock (Fn+Win, game mode), not the script.
 
 ## Layout
 - `Install.cmd`: entry point.
