@@ -498,9 +498,64 @@ function Get-StartupAhkScripts {
     return $found
 }
 
+# Top-level windows of the class AutoHotkey: every running script has one (hidden), titled with the full path of
+# its script. Their titles can be read even when the process cannot: Windows does not let a normal program read
+# the command line of a UI Access AutoHotkey (the build for administrator windows).
+$AhkWindowsCode = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class WmAhkWindows {
+    delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc callback, IntPtr lParam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    public class Item { public IntPtr Handle; public uint ProcessId; public string Title; }
+    public static List<Item> List() {
+        List<Item> list = new List<Item>();
+        EnumProc callback = delegate(IntPtr hwnd, IntPtr lParam) {
+            StringBuilder cls = new StringBuilder(64);
+            GetClassName(hwnd, cls, cls.Capacity);
+            if (cls.ToString() == "AutoHotkey") {
+                StringBuilder title = new StringBuilder(1024);
+                GetWindowText(hwnd, title, title.Capacity);
+                uint pid;
+                GetWindowThreadProcessId(hwnd, out pid);
+                Item item = new Item(); item.Handle = hwnd; item.ProcessId = pid; item.Title = title.ToString();
+                list.Add(item);
+            }
+            return true;
+        };
+        EnumWindows(callback, IntPtr.Zero);
+        GC.KeepAlive(callback);
+        return list;
+    }
+}
+'@
+
+# Tests set this to act as if no command line could be read, as for a UI Access AutoHotkey on a normal PC.
+$AhkHideCommandLines = $false
+
+# Running AutoHotkey processes. Script holds the command line, or the titles of the process's AutoHotkey
+# windows when the command line cannot be read; either way it contains the path of the script.
+function Get-AhkScripts {
+    $windows = @()
+    try {
+        if (-not ('WmAhkWindows' -as [type])) { Add-Type -TypeDefinition $AhkWindowsCode -ErrorAction Stop }
+        $windows = @([WmAhkWindows]::List())
+    } catch { }
+    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name LIKE 'AutoHotkey%'" -ErrorAction SilentlyContinue)) {
+        $text = ''
+        if (-not $AhkHideCommandLines) { $text = [string]$p.CommandLine }
+        if (-not $text) { $text = (@($windows | Where-Object { $_.ProcessId -eq $p.ProcessId } | ForEach-Object { $_.Title }) -join ' | ') }
+        [pscustomobject]@{ ProcessId = [int]$p.ProcessId; Name = [string]$p.Name; ExecutablePath = [string]$p.ExecutablePath; Script = $text }
+    }
+}
+
 function Get-AhkProcesses {
-    return @(Get-CimInstance Win32_Process -Filter "Name LIKE 'AutoHotkey%'" -ErrorAction SilentlyContinue |
-        Where-Object { -not $_.CommandLine -or $_.CommandLine -notlike "*$ShortcutsScriptName*" })
+    return @(Get-AhkScripts | Where-Object { -not $_.Script -or $_.Script -notlike "*$ShortcutsScriptName*" })
 }
 
 function Get-Conflicts {
@@ -538,7 +593,7 @@ function Get-Conflicts {
     # 3. Other AutoHotkey scripts that are running right now.
     $startupScripts = @(Get-StartupAhkScripts | ForEach-Object { $_.Script })
     $others = @(Get-AhkProcesses | Where-Object {
-        $cmd = [string]$_.CommandLine
+        $cmd = [string]$_.Script
         -not @($startupScripts | Where-Object { $cmd -like "*$_*" }).Count
     })
     if ($others.Count -gt 0) {
@@ -698,12 +753,33 @@ function Move-PowerToysRemaps($log) {
     }
 }
 
+# Stops the AutoHotkey processes that run this script. A UI Access AutoHotkey cannot be stopped by a normal
+# program, so whatever is left is closed by a one-line script run with the same UI Access AutoHotkey.
 function Stop-AhkScript([string]$scriptPath) {
-    foreach ($p in @(Get-CimInstance Win32_Process -Filter "Name LIKE 'AutoHotkey%'" -ErrorAction SilentlyContinue)) {
-        if ($p.CommandLine -and $p.CommandLine -like "*$scriptPath*") {
-            Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
-        }
+    $left = @()
+    foreach ($p in @(Get-AhkScripts | Where-Object { $_.Script -and $_.Script -like "*$scriptPath*" })) {
+        try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { $left += $p.ProcessId }
     }
+    if ($left.Count -gt 0) { Close-AhkProcessesWithAhk $left }
+}
+
+function Close-AhkProcessesWithAhk([int[]]$processIds) {
+    $ahk = Find-AutoHotkeyExe
+    if (-not $ahk -or -not $processIds) { return }
+    $helper = Join-Path $env:TEMP ('wm-close-' + [guid]::NewGuid() + '.ahk')
+    $lines = @('#Requires AutoHotkey v2.0', '#NoTrayIcon', 'DetectHiddenWindows true')
+    foreach ($id in $processIds) { $lines += "try WinClose 'ahk_class AutoHotkey ahk_pid $id'" }
+    Set-Content -Path $helper -Value $lines -Encoding ASCII
+    try {
+        # ShellExecute (Start-Process), which the UI Access build needs.
+        $p = Start-Process -FilePath $ahk.Path -ArgumentList ('"' + $helper + '"') -PassThru -ErrorAction Stop
+        $null = $p.Handle
+        [void]$p.WaitForExit(10000)
+        foreach ($i in 1..30) {
+            if (-not @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $processIds -contains [int]$_.ProcessId }).Count) { break }
+            Start-Sleep -Milliseconds 100
+        }
+    } catch { } finally { Remove-Item $helper -Force -ErrorAction SilentlyContinue }
 }
 
 function Disable-StartupAhk($entry, $log) {
@@ -828,8 +904,7 @@ function Install-Shortcuts($log) {
 
 # The running AutoHotkey process of the shortcuts script, if any.
 function Get-ShortcutsProcess {
-    return @(Get-CimInstance Win32_Process -Filter "Name LIKE 'AutoHotkey%'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine -like "*$ShortcutsScriptName*" })[0]
+    return @(Get-AhkScripts | Where-Object { $_.Script -and $_.Script -like "*$ShortcutsScriptName*" })[0]
 }
 
 function Uninstall-Shortcuts($log) {

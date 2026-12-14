@@ -23,6 +23,21 @@ $link = Join-Path ([Environment]::GetFolderPath('Startup')) $StartupLinkName
 Assert (Test-Path $link) 'the Startup entry exists'
 Assert (-not (Test-ShortcutsOutdated)) 'a fresh install is not reported as outdated'
 
+# A UI Access AutoHotkey on a normal PC hides its command line: the shortcuts must still be found through
+# their window, must not count as "another script", and must still be stopped. The CI runner is an
+# administrator and can read every command line, so the hidden case is simulated.
+$AhkHideCommandLines = $true
+$p = Get-ShortcutsProcess
+Assert ($null -ne $p) 'the shortcuts are found by their window when the command line is hidden'
+if ($p) { Write-Host "     found: $($p.Script)" }
+Assert (@(Get-AhkProcesses).Count -eq 0) 'the shortcuts do not count as another AutoHotkey script'
+if ($p) {
+    Close-AhkProcessesWithAhk @($p.ProcessId)
+    Assert ($null -eq (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue)) 'a script is closed through AutoHotkey itself'
+}
+Install-Shortcuts $log
+Assert ($null -ne (Get-ShortcutsProcess)) 'the shortcuts run again after a new install (command line hidden)'
+
 Uninstall-Shortcuts $log
 Start-Sleep -Milliseconds 500
 Assert ($null -eq (Get-ShortcutsProcess)) 'the shortcuts stopped after removal'
