@@ -134,6 +134,14 @@ function Get-ComponentStatus {
             foreach ($p in @($programs | Where-Object { $_.Name -match $c.NamePattern })) {
                 if (-not $best -or (Get-MajorVersion $p.Version) -gt (Get-MajorVersion $best.Version)) { $best = $p }
             }
+            # AutoHotkey can run the shortcuts without an entry in the list of installed programs (for example
+            # a copy that was unpacked by hand, or an entry with a different name), so the program file counts too.
+            if ($c.Id -eq 'autohotkey') {
+                $exe = Find-AutoHotkeyExe
+                if ($exe -and (-not $best -or (Get-MajorVersion $best.Version) -lt $c.MinMajor)) {
+                    $best = [pscustomobject]@{ Name = 'AutoHotkey'; Version = $exe.Version }
+                }
+            }
             if ($best) {
                 $major = Get-MajorVersion $best.Version
                 if ($c.MinMajor -gt 0 -and $major -ge 0 -and $major -lt $c.MinMajor) {
@@ -733,6 +741,7 @@ function Get-AutoHotkeyInstalls {
 
 # The AutoHotkey v2 program to run the shortcuts with. The UI Access build (only present when AutoHotkey is
 # installed for all users, in Program Files) lets the shortcuts work in administrator windows too.
+# Version is the file version of the program (AutoHotkey 2.x); only v2 programs are returned.
 function Find-AutoHotkeyExe {
     $machineDirs = @(Join-Path $env:ProgramFiles 'AutoHotkey')
     $userDirs = @(Join-Path $env:LOCALAPPDATA 'Programs\AutoHotkey')
@@ -740,11 +749,27 @@ function Find-AutoHotkeyExe {
         if (-not $i.Location) { continue }
         if ($i.AllUsers) { $machineDirs += $i.Location } else { $userDirs += $i.Location }
     }
+    # The AutoHotkey setup also records its folder here, even when the uninstall entry is missing.
+    foreach ($key in @(@{ Path = 'HKLM:\SOFTWARE\AutoHotkey'; AllUsers = $true }, @{ Path = 'HKCU:\SOFTWARE\AutoHotkey'; AllUsers = $false })) {
+        $dir = ''
+        try { $dir = [string](Get-ItemProperty -Path $key.Path -Name InstallDir -ErrorAction Stop).InstallDir } catch { }
+        if (-not $dir) { continue }
+        if ($key.AllUsers) { $machineDirs += $dir.Trim('"') } else { $userDirs += $dir.Trim('"') }
+    }
     $candidates = @()
     foreach ($d in $machineDirs) { $candidates += @{ Path = (Join-Path $d 'v2\AutoHotkey64_UIA.exe'); UiAccess = $true } }
-    foreach ($d in @($machineDirs) + @($userDirs)) { $candidates += @{ Path = (Join-Path $d 'v2\AutoHotkey64.exe'); UiAccess = $false } }
+    foreach ($d in @($machineDirs) + @($userDirs)) {
+        $candidates += @{ Path = (Join-Path $d 'v2\AutoHotkey64.exe'); UiAccess = $false }
+        $candidates += @{ Path = (Join-Path $d 'AutoHotkey64.exe'); UiAccess = $false }
+    }
     foreach ($c in $candidates) {
-        if (Test-Path $c.Path) { return [pscustomobject]$c }
+        if (-not (Test-Path $c.Path)) { continue }
+        $version = ''
+        try { $version = [string](Get-Item $c.Path).VersionInfo.ProductVersion } catch { }
+        if (-not $version) { try { $version = [string](Get-Item $c.Path).VersionInfo.FileVersion } catch { } }
+        $version = ($version -replace '[^0-9.].*$', '').Trim()
+        if ($version -and (Get-MajorVersion $version) -lt 2) { continue }
+        return [pscustomobject]@{ Path = $c.Path; UiAccess = $c.UiAccess; Version = $version }
     }
     return $null
 }

@@ -159,5 +159,40 @@ if ($AhkExe) {
     }
 }
 
+# --- AutoHotkey counts as installed when only its program file is found ----------------------
+# Some PCs have AutoHotkey v2 without a matching entry in the list of installed programs (or with an old v1
+# entry). The scan must not offer to install it again then.
+if ($AhkExe) {
+    $realLocal = $env:LOCALAPPDATA
+    $fakeLocal = Join-Path $env:TEMP ('wm-local-' + [guid]::NewGuid())
+    $fakeAhkDir = Join-Path $fakeLocal 'Programs\AutoHotkey\v2'
+    New-Item -ItemType Directory -Path $fakeAhkDir -Force | Out-Null
+    Copy-Item -Path $AhkExe -Destination (Join-Path $fakeAhkDir 'AutoHotkey64.exe')
+    $realPrograms = ${function:Get-InstalledPrograms}
+    try {
+        $env:LOCALAPPDATA = $fakeLocal
+        $found = Find-AutoHotkeyExe
+        Assert ($found -and (Get-MajorVersion $found.Version) -eq 2) "AutoHotkey program found with its version ($($found.Version))"
+        foreach ($case in @(
+            @{ Name = 'no entry'; Programs = @() },
+            @{ Name = 'old v1 entry'; Programs = @([pscustomobject]@{ Name = 'AutoHotkey 1.1.37.02'; Version = '1.1.37.02' }) })) {
+            $programs = $case.Programs
+            ${function:Get-InstalledPrograms} = { $programs }.GetNewClosure()
+            $row = @(Get-ComponentStatus | Where-Object { $_.Component.Id -eq 'autohotkey' })[0]
+            Assert ($row.Installed -and -not $row.CheckDefault) "AutoHotkey shown as installed and not checked ($($case.Name)): $($row.Status)"
+        }
+        ${function:Get-InstalledPrograms} = { @() }
+        Remove-Item $fakeLocal -Recurse -Force
+        if (-not (Find-AutoHotkeyExe)) {
+            $row = @(Get-ComponentStatus | Where-Object { $_.Component.Id -eq 'autohotkey' })[0]
+            Assert (-not $row.Installed -and $row.CheckDefault) 'AutoHotkey missing is still offered and checked'
+        }
+    } finally {
+        $env:LOCALAPPDATA = $realLocal
+        ${function:Get-InstalledPrograms} = $realPrograms
+        if (Test-Path $fakeLocal) { Remove-Item $fakeLocal -Recurse -Force }
+    }
+}
+
 if ($failed -gt 0) { Write-Host "$failed check(s) failed"; exit 1 }
 Write-Host 'All checks passed'
