@@ -101,3 +101,4 @@ jobs:
           name: installer-screenshot
           path: ${{ runner.temp }}/installer*.png
           if-no-files-found: ignore
+          retention-days: 1
