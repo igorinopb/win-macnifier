@@ -1,6 +1,6 @@
 # Project dossier
 
-Last updated: 2026-12-11
+Last updated: 2026-12-14
 
 Short handoff for contributors and coding agents. Read `CLAUDE.md` first.
 
@@ -40,6 +40,10 @@ open-source tools and original code. Functional changes only; no heavy theming.
   (shown as "AutoHotkey (user)", under `%LOCALAPPDATA%\Programs`). The AutoHotkey setup reinstalls into the folder
   it already uses and closes running scripts, so the `ahk-machine` fix uninstalls a per-user copy first, and the
   installer starts the shortcuts again afterwards (the scan shows "Not running" when they are stopped).
+- 2026-12-14 AutoHotkey counts as installed when a v2 program is found (uninstall entry, `Software\AutoHotkey`
+  InstallDir, or the usual folders), not only by the uninstall entry. A UI Access AutoHotkey hides its command
+  line from normal programs, so scripts are identified by the title of their hidden `AutoHotkey` window, and one
+  that cannot be stopped is closed by a one-line script run with the same AutoHotkey.
 - 2026-12-10 No standard Windows dialogs: confirmations, notices and errors use `Show-MacDialog` (`ui/Dialog.xaml`,
   laid out like a macOS alert: icon, bold heading, message, optional checkbox, theme buttons, red main button for
   removals). The plain message box is only a last resort if WPF itself fails. The AutoHotkey tray menu is dark.
