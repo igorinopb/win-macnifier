@@ -34,6 +34,10 @@ global UserFile := UserDir "\shortcuts.ini"
 global CheckMode := false
 global UserFileTime := ""
 global Missing := "<<missing>>"
+; Modifier keys the script watches so that none is left logically held down (see ReleaseStuckModifiers).
+global Modifiers := ["LWin", "RWin", "LCtrl", "RCtrl", "LAlt", "RAlt", "LShift", "RShift"]
+; Target keys a key-remap shortcut is holding down right now, with the source key that holds each one.
+global RemapHeld := Map()
 
 ParseArgs()
 if CheckMode {
@@ -50,6 +54,8 @@ if problems != ""
     TrayTip("Some shortcuts could not be turned on:`n" problems, "win-macnifier", "Iconx")
 UserFileTime := GetUserFileTime()
 SetTimer(WatchUserFile, 2000)
+WatchModifiers()
+OnExit(ReleaseOnExit)
 
 ParseArgs() {
     global CheckMode, UserFile, UserDir
@@ -176,7 +182,7 @@ LoadShortcuts() {
                 target := Field(id, "send")
                 if target = ""
                     throw ValueError("no target key")
-                Hotkey(keys, MakeKeyDown(target), "On")
+                Hotkey(keys, MakeKeyDown(target, HotkeyKeyName(keys)), "On")
                 Hotkey(keys " up", MakeKeyUp(target), "On")
             } else {
                 Hotkey(keys, MakeAction(action, Field(id, "send"), Field(id, "text")), "On")
@@ -230,12 +236,80 @@ MaskAlt() {
         Send("{Blind}{vkE8}")
 }
 
-MakeKeyDown(target) {
-    return (*) => Send("{Blind}{" target " down}")
+MakeKeyDown(target, source) {
+    return (*) => (RemapHeld[target] := source, Send("{Blind}{" target " down}"))
 }
 
 MakeKeyUp(target) {
-    return (*) => Send("{Blind}{" target " up}")
+    return (*) => (RemapHeld.Has(target) && RemapHeld.Delete(target), Send("{Blind}{" target " up}"))
+}
+
+; The key a hotkey is pressed with, without its modifier symbols: "*CapsLock" -> "CapsLock", "$#h" -> "h".
+HotkeyKeyName(keys) {
+    keys := RegExReplace(keys, "i)\s+up$")
+    return StrLen(keys) > 1 ? RegExReplace(keys, "^[~*$<>^!+#]+(?=.)") : keys
+}
+
+; Stuck-key protection. A shortcut that sends other keys while Win or Alt is held lets go of that key, sends,
+; and presses it again; if the real key is released in the middle of that (or its key-up never reaches the
+; script, for example while another program has the focus with higher rights), Windows is left believing that
+; Win, Ctrl or Alt is still held: no shortcut works, not even the Win key alone. So each time a real modifier
+; key is released, and every second while one is logically down, the script lets go of every modifier that
+; Windows sees as held but that is not physically held (unless a key-remap shortcut holds it on purpose).
+WatchModifiers() {
+    for key in Modifiers
+        Hotkey("~*" key " up", (*) => SetTimer(ReleaseStuckModifiers, -150), "On")
+    SetTimer(CheckStuckModifiers, 1000)
+}
+
+; The timer only acts on a key found stuck on two checks in a row, so it never races a shortcut that is sending.
+CheckStuckModifiers() {
+    static seen := Map()
+    stuck := Map()
+    for key in StuckModifiers()
+        stuck[key] := true
+    for key in stuck
+        if seen.Has(key) {
+            ReleaseStuckModifiers()
+            break
+        }
+    seen := stuck
+}
+
+; Modifiers that Windows sees as held but that nobody is physically holding and no key-remap holds on purpose.
+StuckModifiers() {
+    list := []
+    winHeld := GetKeyState("LWin", "P") || GetKeyState("RWin", "P")
+    for key in Modifiers {
+        if GetKeyState(key, "P") || RemapHeld.Has(key)
+            continue
+        ; The Win+Tab app switcher holds Alt down on purpose while Win is held.
+        if winHeld && InStr(key, "Alt")
+            continue
+        if GetKeyState(key) || DllCall("GetAsyncKeyState", "Int", GetKeyVK(key), "Short") < 0
+            list.Push(key)
+    }
+    return list
+}
+
+ReleaseStuckModifiers() {
+    ; A key-remap whose source key is no longer held lets go of its target.
+    for target, source in RemapHeld.Clone()
+        if !GetKeyState(source, "P") {
+            RemapHeld.Delete(target)
+            Send("{Blind}{" target " up}")
+        }
+    ; vkE8 first, so letting go of Win or Alt does not open Start or a menu bar.
+    for key in StuckModifiers()
+        Send("{Blind}{vkE8}{" key " up}")
+}
+
+ReleaseOnExit(*) {
+    for target in RemapHeld.Clone()
+        Send("{Blind}{" target " up}")
+    for key in Modifiers
+        if !GetKeyState(key, "P") && (GetKeyState(key) || DllCall("GetAsyncKeyState", "Int", GetKeyVK(key), "Short") < 0)
+            Send("{Blind}{vkE8}{" key " up}")
 }
 
 ; Win+Shift+V: wait for Shift to be released, then send a real Win+V, which opens the Windows clipboard history.
