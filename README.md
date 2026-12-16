@@ -26,7 +26,6 @@ Requirements: Windows 11 (Windows 10 may work), Windows PowerShell 5.1 (built in
 | PowerToys | Microsoft (MIT), installed with winget | Command Palette (Spotlight), Peek (Quick Look), FancyZones |
 | AutoHotkey v2 | AutoHotkey (GPL-2.0), installed with winget for all users | Runs the win-macnifier shortcut script |
 | Mac-style shortcuts | win-macnifier (MIT) | Win works like Cmd, Alt like Option (see below). Starts with Windows |
-| Windhawk | Ramen Software (GPL-3.0), installed with winget | Optional mods, e.g. window buttons on the left |
 
 ### Mac-style shortcuts
 
@@ -75,7 +74,7 @@ that start a program or open a link, two-step chords and remapped modifier keys 
 are left, Keyboard Manager is switched off. A backup is kept, and **Remove...** puts everything back.
 
 **Administrator windows.** Windows does not let normal programs send keys to windows that run as
-administrator (Task Manager, Windhawk, some installers). AutoHotkey installed for all users has a
+administrator (Task Manager, Registry Editor, some installers). AutoHotkey installed for all users has a
 "UI Access" build that may, so the installer installs AutoHotkey that way and starts the shortcuts with it.
 If AutoHotkey is only installed for your user, the installer offers to add the all-users installation.
 

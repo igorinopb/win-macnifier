@@ -63,11 +63,17 @@ $Components = @(
         Id = 'shortcuts'; Kind = 'local'; Name = 'Mac-style shortcuts'; Provider = 'win-macnifier (MIT)'
         WingetId = ''; NamePattern = ''; MinMajor = 0; Optional = $false; Requires = 'autohotkey'; Scope = ''
         Description = 'Win works like Cmd (copy, paste, tabs, quit...) and Alt like Option (Alt+C types c with cedilla). Win+Shift+V opens the clipboard history. Starts with Windows.'
-    },
+    }
+)
+
+# Components that earlier versions could install and this one no longer offers. They are never scanned or
+# installed, but Remove... still uninstalls them when this installer put them on the PC, so nothing is left behind.
+# Windhawk was only offered for a mod that moves the window buttons to the left, which was dropped as unreliable.
+$RetiredComponents = @(
     [pscustomobject]@{
         Id = 'windhawk'; Kind = 'winget'; Name = 'Windhawk'; Provider = 'Ramen Software (GPL-3.0)'
         WingetId = 'RamenSoftware.Windhawk'; NamePattern = '^Windhawk'; MinMajor = 0; Optional = $true; Requires = ''; Scope = ''
-        Description = 'Optional. Mods such as window buttons on the left.'
+        Description = 'No longer offered.'
     }
 )
 
@@ -121,10 +127,12 @@ function Test-ShortcutsOutdated {
 }
 
 # One row per component. Pill is what the UI shows: Installed / Update / Missing / Old.
+# -List checks other components (for example retired ones, after Remove...) instead of the offered ones.
 function Get-ComponentStatus {
+    param($List = $Components)
     $programs = @(Get-InstalledPrograms)
     $state = Get-State
-    foreach ($c in $Components) {
+    foreach ($c in $List) {
         $installed = $false
         $outdated = $false
         $status = 'Not installed'
@@ -600,11 +608,11 @@ function Get-Conflicts {
         $conflicts.Add((New-Conflict "$($others.Count) other AutoHotkey script(s) are running. Check that they do not use the same keys."))
     }
 
-    # 4. Shortcuts in administrator windows (Task Manager, Windhawk...) need the UI Access build of AutoHotkey,
+    # 4. Shortcuts in administrator windows (Task Manager, Registry Editor...) need the UI Access build of AutoHotkey,
     #    which only an installation for all users has.
     $ahk = Find-AutoHotkeyExe
     if ($ahk -and -not $ahk.UiAccess) {
-        $conflicts.Add((New-Conflict 'AutoHotkey is installed without UI Access, so the shortcuts will not work while an administrator window (Task Manager, Windhawk...) is in front.' `
+        $conflicts.Add((New-Conflict 'AutoHotkey is installed without UI Access, so the shortcuts will not work while an administrator window (Task Manager, Registry Editor...) is in front.' `
             'Move AutoHotkey to an installation for all users, which has UI Access (Windows asks for permission)' 'ahk-machine'))
     }
 

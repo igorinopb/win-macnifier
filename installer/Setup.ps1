@@ -351,7 +351,7 @@ function Install-AhkForAllUsers {
 }
 
 function Get-OneStatus([string]$id) {
-    return @(Get-ComponentStatus | Where-Object { $_.Component.Id -eq $id })[0]
+    return @(Get-ComponentStatus -List (@($Components) + @($RetiredComponents)) | Where-Object { $_.Component.Id -eq $id })[0]
 }
 
 $ui.BtnClose.Add_Click({ $window.Close() })
@@ -465,7 +465,7 @@ $ui.BtnInstall.Add_Click({
 # Also offers to restore what the fixes turned off.
 $ui.BtnRemove.Add_Click({
     $state = Get-State
-    $removable = @($Components | Where-Object { $state.InstalledByUs -contains $_.Id })
+    $removable = @(@($Components) + @($RetiredComponents) | Where-Object { $state.InstalledByUs -contains $_.Id })
     $hasBackups = Test-HasBackups
     if ($removable.Count -eq 0 -and -not $hasBackups) {
         [void](Show-MacDialog -Owner $window -Heading 'Nothing to remove' `
@@ -533,7 +533,7 @@ $window.Add_ContentRendered({
             # The two kinds of dialog over the window, to review their look too: <name>-dialog.png, <name>-notice.png
             $base = Join-Path ([System.IO.Path]::GetDirectoryName($Screenshot)) ([System.IO.Path]::GetFileNameWithoutExtension($Screenshot))
             [void](Show-MacDialog -Owner $window -Heading 'Remove what win-macnifier installed?' `
-                -Message 'Mac-style shortcuts, Windhawk. Tools that were already on this PC are not touched.' `
+                -Message 'Mac-style shortcuts, AutoHotkey v2. Tools that were already on this PC are not touched.' `
                 -Primary 'Remove' -Secondary 'Cancel' -Destructive -CheckText $RestoreCheckText -ScreenshotPath "$base-dialog.png")
             [void](Show-MacDialog -Owner $window -Heading 'winget was not found' `
                 -Message 'Install "App Installer" from the Microsoft Store, then click Scan Again.' -ScreenshotPath "$base-notice.png")

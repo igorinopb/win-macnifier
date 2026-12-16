@@ -1,6 +1,6 @@
 # Project dossier
 
-Last updated: 2026-12-14
+Last updated: 2026-12-16
 
 Short handoff for contributors and coding agents. Read `CLAUDE.md` first.
 
@@ -13,7 +13,7 @@ open-source tools and original code. Functional changes only; no heavy theming.
   unsigned executables trip SmartScreen and antivirus, and a script can be read by anyone.
 - 2026-12-09 The installer scans first: installed components are shown and unchecked; conflicts are listed.
   Uninstall only removes what the installer itself installed (tracked in `%LOCALAPPDATA%\win-macnifier`).
-- 2026-12-10 Third-party tools (PowerToys, AutoHotkey, Windhawk) are installed with winget and kept as
+- 2026-12-10 Third-party tools (PowerToys, AutoHotkey) are installed with winget and kept as
   dependencies; nothing of theirs is copied. Our own features are written from scratch (MIT).
 - 2026-12-10 All windows use a macOS-like dark look: WPF from PowerShell, shared `ui/Theme.xaml` and
   `ui/Glass.ps1` (acrylic backdrop on Windows 11 22H2+, solid dark fallback, traffic-light buttons on the left,
@@ -60,6 +60,9 @@ open-source tools and original code. Functional changes only; no heavy theming.
   second (two checks in a row) and on exit, it releases any Win/Ctrl/Alt/Shift that Windows sees as held but
   nobody physically holds (key-remap targets and the Win+Tab switcher's Alt are exempt). Note: a Win key that
   does nothing while typing works is usually the keyboard's own Win lock (Fn+Win, game mode), not the script.
+- 2026-12-16 Window buttons on the left (Windhawk + Caption Buttons Customizer mod) dropped: too unreliable.
+  Windhawk is no longer offered; it stays in `$RetiredComponents` only so Remove... still uninstalls a copy
+  this installer put on the PC. Do not offer caption-button mods again.
 
 ## Layout
 - `Install.cmd`: entry point.
