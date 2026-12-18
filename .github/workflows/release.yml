@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build Win-Macnifier.zip (project files, Install.cmd at the root)
         run: |
-          zip -r -q Win-Macnifier.zip . -x '.git/*' '.github/*' 'tests/*' 'Win-Macnifier*.zip'
+          zip -r -q Win-Macnifier.zip Install.cmd README.md LICENSE assets installer shortcuts ui
           unzip -l Win-Macnifier.zip | grep -E ' Install.cmd$'
       - name: Publish releases
         env:
