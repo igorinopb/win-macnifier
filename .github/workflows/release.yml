@@ -10,27 +10,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Win-Macnifier.zip (project files, Install.cmd at the root)
-        run: |
-          zip -r -q Win-Macnifier.zip Install.cmd README.md LICENSE assets installer shortcuts ui
-          unzip -l Win-Macnifier.zip | grep -E ' Install.cmd$'
       - name: Publish releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           ver=$(tr -d '[:space:]' < VERSION)
           tag="v$ver"
+          # Each release has a single file: Install.cmd, which downloads the project files of that exact tag.
+          mkdir out
+          sed 's/^set "WM_TAG=dev-latest"/set "WM_TAG='"$tag"'"/' Install.cmd > out/Install.cmd
           # Numbered release: created once per VERSION and kept forever as history.
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            cp Win-Macnifier.zip "Win-Macnifier-$tag.zip"
             awk -v v="$ver" '$0=="## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
             [ -s notes.md ] || echo "Version $ver" > notes.md
             gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$tag" \
-              --notes-file notes.md "Win-Macnifier-$tag.zip"
+              --notes-file notes.md out/Install.cmd
           fi
-          # Moving pre-release: always the newest build of dev.
+          # Moving pre-release: always the newest build of dev (Install.cmd keeps WM_TAG=dev-latest).
           gh release delete dev-latest --cleanup-tag --yes || true
           gh release create dev-latest --prerelease --target "$GITHUB_SHA" \
             --title "dev (latest build, v$ver)" \
-            --notes "Newest build of the dev branch, version $ver. Extract the zip and double-click Install.cmd. Numbered releases (v$ver and older) are kept as history." \
-            Win-Macnifier.zip
+            --notes "Newest build of the dev branch, version $ver. Download Install.cmd and double-click it. Numbered releases are kept as history." \
+            Install.cmd

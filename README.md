@@ -103,13 +103,13 @@ MIT, see [LICENSE](LICENSE).
 ## Versions and releases
 
 - The version is in `VERSION` (`MAJOR.MINOR.PATCH`); `CHANGELOG.md` lists what changed in each version.
-- Every push to `dev` builds `Win-Macnifier.zip` (project files, `Install.cmd` at the root) and refreshes the moving pre-release `dev-latest`.
+- Every push to `dev` refreshes the pre-release `dev-latest`, whose only file is `Install.cmd` and refreshes the moving pre-release `dev-latest`.
 - When `VERSION` is bumped and the build runs, a numbered release `vX.Y.Z` is created once and kept as history,
   with its changelog section as release notes.
 
 ## One-line install
 
-Instead of downloading the zip, paste this into PowerShell (no administrator needed). It downloads the newest dev
+Instead of downloading `Install.cmd`, paste this into PowerShell (no administrator needed). It downloads the newest dev
 release, extracts it to a temporary folder and starts `Install.cmd`:
 
 ```

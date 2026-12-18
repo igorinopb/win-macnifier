@@ -65,7 +65,7 @@ open-source tools and original code. Functional changes only; no heavy theming.
   this installer put on the PC. Do not offer caption-button mods again.
 
 ## Layout
-- `Install.cmd`: entry point; runs `installer/Launch.vbs` (wscript), which starts PowerShell with no console window. Releases are a single zip with `Install.cmd` at the root (Igor dropped the .exe wrapper 2026-12-18: browsers/SmartScreen warn on it).
+- `Install.cmd`: entry point. Next to the project files it runs `installer/Launch.vbs` (wscript, PowerShell with no console). Alone (the only file of each GitHub release) it downloads the source zip of its tag (`WM_TAG`, patched by the workflow) and runs the Install.cmd inside. No .exe (SmartScreen).
 - Versions: `VERSION` file + `CHANGELOG.md`; `.github/workflows/release.yml` creates release `vX.Y.Z` once per version (kept) and refreshes `dev-latest`. Bump = edit both files, commit to dev. `get.ps1` = one-line install.
 - `shortcuts/`: `win-macnifier-shortcuts.ahk` (AutoHotkey v2) reads `shortcuts.ini` (defaults, with PowerToys-style
   `vk` codes) and the user's `%APPDATA%\win-macnifier\shortcuts.ini` (`[enabled]` on/off, sections that change
