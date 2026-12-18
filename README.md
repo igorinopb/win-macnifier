@@ -103,18 +103,15 @@ MIT, see [LICENSE](LICENSE).
 ## Versions and releases
 
 - The version is in `VERSION` (`MAJOR.MINOR.PATCH`); `CHANGELOG.md` lists what changed in each version.
-- Every push to `dev` builds `Win-Macnifier.zip` (one `.exe` inside) and refreshes the moving pre-release `dev-latest`.
+- Every push to `dev` builds `Win-Macnifier.zip` (project files, `Install.cmd` at the root) and refreshes the moving pre-release `dev-latest`.
 - When `VERSION` is bumped and the build runs, a numbered release `vX.Y.Z` is created once and kept as history,
   with its changelog section as release notes.
 
-## Getting the installer without a SmartScreen warning
+## One-line install
 
-The `.exe` is not code-signed yet, so Windows SmartScreen blocks it when it comes from a browser download. The
-one-line command below avoids that, because files downloaded by PowerShell carry no web-download mark. Paste it
-into PowerShell (no administrator needed):
+Instead of downloading the zip, paste this into PowerShell (no administrator needed). It downloads the newest dev
+release, extracts it to a temporary folder and starts `Install.cmd`:
 
 ```
 irm https://raw.githubusercontent.com/igorinopb/win-macnifier/dev/get.ps1 | iex
 ```
-
-Free code signing for open-source projects (SignPath Foundation) is planned; see `PROJECT-DOSSIER.md`.
