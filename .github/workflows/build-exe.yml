@@ -1,0 +1,32 @@
+name: build-exe
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths: ['tools/Launcher.cs', '.github/workflows/build-exe.yml']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Win-Macnifier-Setup.exe
+        shell: powershell
+        run: |
+          $files = Get-ChildItem -Recurse -File | Where-Object { $_.FullName -notmatch '\\(\.git|tools|tests|\.github)\\' }
+          $root = (Get-Location).Path + '\'
+          Add-Type -AssemblyName System.IO.Compression
+          $fs = [IO.File]::Create("$PWD\payload.zip")
+          $zip = New-Object IO.Compression.ZipArchive($fs, 'Create')
+          foreach ($f in $files) {
+            $name = $f.FullName.Substring($root.Length).Replace('\','/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $name)
+          }
+          $zip.Dispose(); $fs.Dispose()
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /out:Win-Macnifier-Setup.exe /resource:payload.zip,payload.zip /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll tools\Launcher.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Win-Macnifier-Setup
+          path: Win-Macnifier-Setup.exe
+          retention-days: 1
