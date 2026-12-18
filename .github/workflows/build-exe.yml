@@ -3,7 +3,6 @@ on:
   workflow_dispatch:
   push:
     branches: [dev]
-    paths: ['tools/Launcher.cs', '.github/workflows/build-exe.yml']
 permissions:
   contents: write
 jobs:
