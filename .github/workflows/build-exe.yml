@@ -14,7 +14,7 @@ jobs:
         run: |
           $files = Get-ChildItem -Recurse -File | Where-Object { $_.FullName -notmatch '\\(\.git|tools|tests|\.github)\\' }
           $root = (Get-Location).Path + '\'
-          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
           $fs = [IO.File]::Create("$PWD\payload.zip")
           $zip = New-Object IO.Compression.ZipArchive($fs, 'Create')
           foreach ($f in $files) {
