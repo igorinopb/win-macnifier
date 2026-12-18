@@ -14,6 +14,12 @@ public static extern int DwmSetWindowAttribute(System.IntPtr hwnd, int attribute
 [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
 public static extern int DwmExtendFrameIntoClientArea(System.IntPtr hwnd, ref Margins margins);
 
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern bool SetForegroundWindow(System.IntPtr hwnd);
+
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern void keybd_event(byte vk, byte scan, int flags, System.UIntPtr extra);
+
 [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
@@ -80,6 +86,17 @@ function Enable-GlassWindow($window, [string]$fallbackColor = '#FF1C1C1F') {
         }
     }.GetNewClosure()
     $window.Add_SourceInitialized($handler)
+    # The installer starts from a hidden PowerShell, so Windows often leaves the new window in the background,
+    # and the acrylic backdrop then turns flat grey. Bring the window to the front once it has been drawn.
+    $window.Add_ContentRendered({
+        param($sender, $e)
+        $hwnd = (New-Object System.Windows.Interop.WindowInteropHelper($sender)).Handle
+        # A tap on Alt lets this process take the foreground when it was started in the background.
+        [WinMacnifier.Dwm]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+        [WinMacnifier.Dwm]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+        [void][WinMacnifier.Dwm]::SetForegroundWindow($hwnd)
+        [void]$sender.Activate()
+    })
 }
 
 # Sets the app icon on the window (taskbar, Alt+Tab) and, if given, on an Image element.
