@@ -32,12 +32,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp payload.zip Win-Macnifier-dev.zip
           gh release delete dev-latest --cleanup-tag --yes || true
           gh release create dev-latest --prerelease --target "$GITHUB_SHA" \
             --title "dev (latest build)" \
-            --notes "Latest build of the dev branch. Win-Macnifier-Setup.exe extracts the files and starts Install.cmd. Win-Macnifier-dev.zip holds the same files (run Install.cmd). Not signed, so SmartScreen may warn." \
-            Win-Macnifier-Setup.exe Win-Macnifier-dev.zip
+            --notes "Latest build of the dev branch. Win-Macnifier-Setup.exe extracts the files and starts Install.cmd. Not signed, so SmartScreen may warn." \
+            Win-Macnifier-Setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: Win-Macnifier-Setup
