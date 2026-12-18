@@ -1,0 +1,10 @@
+# Changelog
+
+Versions follow `MAJOR.MINOR.PATCH`. The current version is in the `VERSION` file. Add a section here
+(newest on top) whenever `VERSION` is bumped; its text becomes the release notes.
+
+## 0.1.0
+
+- First numbered release: Mac-style shortcuts (AutoHotkey v2), PowerToys modules and the installer with
+  component checklist, packaged as `Win-Macnifier-Setup.exe` inside a zip.
+- The installer starts without a console window, so its window keeps the focus.

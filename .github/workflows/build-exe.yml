@@ -23,19 +23,32 @@ jobs:
             [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $name)
           }
           $zip.Dispose(); $fs.Dispose()
+          $ver = (Get-Content VERSION).Trim()
+          Set-Content version.cs ('[assembly: System.Reflection.AssemblyVersion("' + $ver + '.0")] [assembly: System.Reflection.AssemblyFileVersion("' + $ver + '.0")]')
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:winexe /out:Win-Macnifier-Setup.exe /resource:payload.zip,payload.zip /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll tools\Launcher.cs
+          & $csc /nologo /target:winexe /out:Win-Macnifier-Setup.exe /resource:payload.zip,payload.zip /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll tools\Launcher.cs version.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
-      - name: Publish to the dev-latest pre-release
+          Compress-Archive -Path Win-Macnifier-Setup.exe -DestinationPath Win-Macnifier.zip -Force
+      - name: Publish releases
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          powershell -NoProfile -Command "Compress-Archive -Path Win-Macnifier-Setup.exe -DestinationPath Win-Macnifier.zip -Force"
+          ver=$(tr -d '[:space:]' < VERSION)
+          tag="v$ver"
+          # Numbered release: created once per VERSION and kept forever as history.
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            cp Win-Macnifier.zip "Win-Macnifier-$tag.zip"
+            awk -v v="$ver" '$0=="## " v {f=1; next} /^## /{f=0} f' CHANGELOG.md > notes.md
+            [ -s notes.md ] || echo "Version $ver" > notes.md
+            gh release create "$tag" --prerelease --target "$GITHUB_SHA" --title "$tag" \
+              --notes-file notes.md "Win-Macnifier-$tag.zip"
+          fi
+          # Moving pre-release: always the newest build of dev.
           gh release delete dev-latest --cleanup-tag --yes || true
           gh release create dev-latest --prerelease --target "$GITHUB_SHA" \
-            --title "dev (latest build)" \
-            --notes "Latest build of the dev branch. Extract the zip and double-click Win-Macnifier-Setup.exe. Not signed, so SmartScreen may warn." \
+            --title "dev (latest build, v$ver)" \
+            --notes "Newest build of the dev branch, version $ver. Extract the zip and double-click Win-Macnifier-Setup.exe. Numbered releases (v$ver and older) are kept as history. Not signed, so SmartScreen may warn." \
             Win-Macnifier.zip
       - uses: actions/upload-artifact@v4
         with:

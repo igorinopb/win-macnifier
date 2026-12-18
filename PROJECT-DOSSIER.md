@@ -66,6 +66,7 @@ open-source tools and original code. Functional changes only; no heavy theming.
 
 ## Layout
 - `Install.cmd`: entry point; runs `installer/Launch.vbs` (wscript), which starts PowerShell with no console window (a plain hidden PowerShell flashed a console and left the window unfocused, grey acrylic). Release `dev-latest` = zip of dev, rebuilt on every push to dev (`build-exe.yml`; `tools/Launcher.cs` wrapper exe not published, browsers warn on .exe).
+- Versions: `VERSION` file + `CHANGELOG.md`; the build creates release `vX.Y.Z` once per version (kept) and refreshes `dev-latest`. Bump = edit both files, commit to dev.
 - `shortcuts/`: `win-macnifier-shortcuts.ahk` (AutoHotkey v2) reads `shortcuts.ini` (defaults, with PowerToys-style
   `vk` codes) and the user's `%APPDATA%\win-macnifier\shortcuts.ini` (`[enabled]` on/off, sections that change
   a default or add a personal shortcut; reloads on change). `--check` loads everything and exits (tests).

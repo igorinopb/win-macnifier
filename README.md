@@ -99,3 +99,10 @@ in the issues.
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Versions and releases
+
+- The version is in `VERSION` (`MAJOR.MINOR.PATCH`); `CHANGELOG.md` lists what changed in each version.
+- Every push to `dev` builds `Win-Macnifier.zip` (one `.exe` inside) and refreshes the moving pre-release `dev-latest`.
+- When `VERSION` is bumped and the build runs, a numbered release `vX.Y.Z` is created once and kept as history,
+  with its changelog section as release notes.
