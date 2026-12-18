@@ -1,3 +1,3 @@
 @echo off
-rem Opens the win-macnifier installer window (no console window stays open).
-start "" powershell.exe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0installer\Setup.ps1" %*
+rem Opens the win-macnifier installer window. Launch.vbs starts PowerShell with no console window at all.
+wscript.exe //nologo "%~dp0installer\Launch.vbs" %*
